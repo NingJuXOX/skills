@@ -31,6 +31,7 @@ Steam 国区盯价工具（纯 Python 3 标准库，零第三方依赖；无需�
   python3 steam_price_watcher.py --check 1091500       # 按 appid 临时查价
   python3 steam_price_watcher.py --search "黑神话"      # 搜索国区商店并查看 appid
   python3 steam_price_watcher.py --add "黑神话" --pick 2 --display-name "黑神话：悟空"
+  python3 steam_price_watcher.py --import-owned owned.txt  # 批量导入已拥有游戏（跳过大盘扫描和输出）
 
 ================================================================================
 退出码
@@ -98,14 +99,20 @@ APPREVIEWS_URL = "https://store.steampowered.com/appreviews/{appid}"
 # 商店页面（好评率兜底来源）：页面评测摘要里带有 "N% 的 M 篇用户评测为好评"
 STORE_APP_PAGE_URL = "https://store.steampowered.com/app/{appid}/"
 
-# state.json 中保存「大盘扫描上次结果」的保留键（appid 都是纯数字，不会冲突）
+# state.json 中的保留键（appid 都是纯数字，不会冲突）
 MARKET_STATE_KEY = "_market_scan"
+HISTORY_STATE_KEY = "_price_history"  # 记录每款游戏的历史最低价与日期
+
+# 关注游戏折扣剩余不足多少小时时输出单独提醒
+DISCOUNT_EXPIRY_REMINDER_HOURS = 48
 
 # market_scan 的默认值（配置文件缺省某个字段时使用）
 MARKET_DEFAULTS: dict[str, Any] = {
     "enabled": True,
     "only_new_discounts": True,
     "genres": [],
+    "preferred_genres": [],
+    "genre_weight": 20,
     "min_positive_rate": 0,
     "min_price_yuan": None,
     "max_price_yuan": None,
@@ -153,6 +160,11 @@ def now_shanghai_str() -> str:
     return datetime.now(SHANGHAI_TZ).strftime("%Y-%m-%d %H:%M:%S Asia/Shanghai")
 
 
+def today_shanghai_str() -> str:
+    """当前日期（Asia/Shanghai），格式：2026-12-22。"""
+    return datetime.now(SHANGHAI_TZ).strftime("%Y-%m-%d")
+
+
 def fen_to_yuan(fen: int) -> str:
     """Steam 价格以「分」为单位，转成 ¥xx.xx。"""
     return f"¥{fen / 100:.2f}"
@@ -172,16 +184,102 @@ def format_reviews(rv: dict[str, Any] | None) -> str:
     return f"好评率 {rv['rate']:.1f}%（{rv['total']:,} 篇评测{scope}）"
 
 
+def parse_discount_end_ts(data: dict[str, Any], price_overview: dict[str, Any]) -> int | None:
+    """
+    尝试从 appdetails 的 price_overview / data 中提取折扣结束 Unix 时间戳。
+    注意：实测 Steam 国区 appdetails 接口当前通常不返回折扣截止时间字段；
+    若存在标准或常见时间戳字段则解析，否则返回 None（绝不猜测或伪造）。
+    """
+    candidate_keys = (
+        "discount_expiration",
+        "discount_end_date",
+        "discount_end_time",
+        "discount_until",
+        "sale_end_time",
+    )
+    for container in (price_overview, data):
+        if not isinstance(container, dict):
+            continue
+        for key in candidate_keys:
+            val = container.get(key)
+            if val is None or isinstance(val, bool):
+                continue
+            if isinstance(val, (int, float)) and val > 0:
+                return int(val)
+            if isinstance(val, str):
+                s = val.strip()
+                if s.isdigit() and int(s) > 0:
+                    return int(s)
+                if s:
+                    try:
+                        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+                        if dt.tzinfo is None:
+                            dt = dt.replace(tzinfo=SHANGHAI_TZ)
+                        ts = int(dt.timestamp())
+                        if ts > 0:
+                            return ts
+                    except ValueError:
+                        pass
+    return None
+
+
+def format_discount_expiry_notice(
+    name: str,
+    appid: int,
+    info: dict[str, Any],
+    prefix: str = "",
+    now_dt: datetime | None = None,
+) -> tuple[str | None, bool]:
+    """
+    生成折扣截止提醒行，返回 (提醒文本或 None, 是否属于剩余不足 48 小时的紧急提醒)。
+    - 非打折或无价格条目：返回 (None, False)。
+    - appdetails 提供了折扣结束时间：
+      * 0 < 剩余时间 < 48 小时：返回紧急提醒行和 True；
+      * 其余情况（>= 48 小时或已过期）：返回 (None, False)。
+    - appdetails 未提供折扣结束时间：明确说明取不到，返回 (说明文本, False)。
+    """
+    if info.get("price_status") != "priced" or int(info.get("discount_percent", 0)) <= 0:
+        return None, False
+
+    ts = info.get("discount_end_ts")
+    if isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts > 0:
+        now = now_dt if now_dt is not None else datetime.now(SHANGHAI_TZ)
+        end_dt = datetime.fromtimestamp(int(ts), tz=SHANGHAI_TZ)
+        remaining_sec = (end_dt - now).total_seconds()
+        if 0 < remaining_sec < DISCOUNT_EXPIRY_REMINDER_HOURS * 3600:
+            total_mins = max(1, int(remaining_sec // 60))
+            hours, mins = divmod(total_mins, 60)
+            rem_str = f"{hours} 小时 {mins} 分钟" if hours > 0 else f"{mins} 分钟"
+            line = (
+                f"[折扣即将截止] {prefix}{name} (appid={appid}) 折扣 -{info['discount_percent']}%"
+                f"（现价 {fen_to_yuan(info['final_fen'])}）剩余 {rem_str}，"
+                f"截止时间: {end_dt.strftime('%Y-%m-%d %H:%M:%S Asia/Shanghai')}"
+            )
+            return line, True
+        return None, False
+
+    return (
+        f"[折扣截止提醒] {prefix}{name} (appid={appid}) 当前折扣 -{info['discount_percent']}%，"
+        f"但 Steam appdetails 接口未提供折扣结束时间，无法判断剩余是否不足 {DISCOUNT_EXPIRY_REMINDER_HOURS} 小时",
+        False,
+    )
+
+
 def format_game_line(name: str, appid: int, info: dict[str, Any], checked_at: str,
-                     prefix: str = "", reviews: dict[str, Any] | None = None) -> str:
+                     prefix: str = "", reviews: dict[str, Any] | None = None,
+                     hist_tag: str = "", preferred_hits: list[str] | None = None) -> str:
     """
     统一的游戏信息行：
-    游戏名 / 原价 ¥xx.xx / -xx% / 现价 ¥xx.xx | 类型: .. | 好评率 .. | 查询时间: ..
+    游戏名 [「史低」/「首次记录」] / 原价 ¥xx.xx / -xx% / 现价 ¥xx.xx | 类型: .. | 好评率 .. | 查询时间: ..
     """
+    tag_part = f" {hist_tag}" if hist_tag else ""
+    genre_text = format_genres(info.get("genres"))
+    if preferred_hits:
+        genre_text += f"（偏好命中: {'、'.join(preferred_hits)}）"
     line = (
-        f"{prefix}{name} / 原价 {fen_to_yuan(info['initial_fen'])} / "
+        f"{prefix}{name}{tag_part} / 原价 {fen_to_yuan(info['initial_fen'])} / "
         f"-{info['discount_percent']}% / 现价 {fen_to_yuan(info['final_fen'])}"
-        f" | 类型: {format_genres(info.get('genres'))}"
+        f" | 类型: {genre_text}"
     )
     if reviews is not None:
         line += f" | {format_reviews(reviews)}"
@@ -330,6 +428,7 @@ class SteamClient:
                 final_fen=int(price_overview["final"]),
                 discount_percent=int(price_overview.get("discount_percent", 0)),
                 currency=str(price_overview.get("currency", "CNY")),
+                discount_end_ts=parse_discount_end_ts(data, price_overview),
             )
         else:
             # 无 price_overview：区分免费、未发售或其他无价情况
@@ -550,15 +649,37 @@ def load_config(config_path: Path) -> dict[str, Any]:
     market["enabled"] = bool(market["enabled"])
     market["only_new_discounts"] = bool(market["only_new_discounts"])
     market["genres"] = [str(x) for x in (market["genres"] or [])]
+    market["preferred_genres"] = [str(x) for x in (market.get("preferred_genres") or [])]
+    weight_raw = market.get("genre_weight", MARKET_DEFAULTS["genre_weight"])
+    market["genre_weight"] = max(0.0, float(MARKET_DEFAULTS["genre_weight"] if weight_raw is None else weight_raw))
     market["min_positive_rate"] = float(market["min_positive_rate"] or 0)
     market["min_discount_percent"] = int(market["min_discount_percent"] or 0)
     market["max_valid_results"] = max(1, int(market["max_valid_results"] or 1))
     market["max_candidates"] = max(1, int(market["max_candidates"] or 1))
 
+    # 已拥有排除清单（可选，兼容缺省、整数或纯数字字符串，去重保序）
+    owned_raw = raw.get("owned_appids")
+    owned_appids: list[int] = []
+    owned_seen: set[int] = set()
+    if owned_raw is not None:
+        if not isinstance(owned_raw, list):
+            raise ValueError("配置文件格式错误：owned_appids 应为数组")
+        for item in owned_raw:
+            if isinstance(item, int) and not isinstance(item, bool):
+                aid = item
+            elif isinstance(item, str) and item.strip().isdigit():
+                aid = int(item.strip())
+            else:
+                raise ValueError(f"owned_appids 包含无效 appid: {item!r}")
+            if aid not in owned_seen:
+                owned_seen.add(aid)
+                owned_appids.append(aid)
+
     return {
         "raw": raw,
         "whitelist_key": key,
         "whitelist": whitelist,
+        "owned_appids": owned_appids,
         "steam_wishlist": steam_wishlist,
         "market_scan": market,
     }
@@ -585,6 +706,87 @@ def load_state(state_path: Path) -> dict[str, Any]:
     return raw if isinstance(raw, dict) else {}
 
 
+def _extract_date_from_entry(entry: dict[str, Any], fallback_date: str) -> str:
+    """从旧版或新版状态条目中提取 YYYY-MM-DD 日期。"""
+    for field in ("lowest_date", "checked_at"):
+        val = entry.get(field)
+        if isinstance(val, str) and len(val) >= 10 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", val[:10]):
+            return val[:10]
+    return fallback_date
+
+
+def get_prior_lowest(state: dict[str, Any], appid: int) -> tuple[int, str] | None:
+    """
+    查询某款游戏在 state.json 中的历史最低价与日期（兼容旧版 state.json）。
+    同时检查 _price_history、顶层白名单/愿望单记录以及 _market_scan.deals。
+    """
+    key = str(appid)
+    candidates: list[tuple[int, str]] = []
+    today = today_shanghai_str()
+
+    hist_map = state.get(HISTORY_STATE_KEY)
+    if isinstance(hist_map, dict):
+        h = hist_map.get(key)
+        if isinstance(h, dict) and isinstance(h.get("lowest_fen"), int):
+            candidates.append((int(h["lowest_fen"]), _extract_date_from_entry(h, today)))
+
+    top = state.get(key)
+    if isinstance(top, dict) and top.get("price_status") == "priced":
+        fen = top.get("lowest_fen", top.get("final_fen"))
+        if isinstance(fen, int):
+            candidates.append((int(fen), _extract_date_from_entry(top, today)))
+
+    ms = state.get(MARKET_STATE_KEY)
+    if isinstance(ms, dict) and isinstance(ms.get("deals"), dict):
+        d = ms["deals"].get(key)
+        if isinstance(d, dict):
+            fen = d.get("lowest_fen", d.get("final_fen"))
+            if isinstance(fen, int):
+                candidates.append((int(fen), _extract_date_from_entry(d, today)))
+
+    if not candidates:
+        return None
+    return min(candidates, key=lambda x: x[0])
+
+
+def update_price_history(
+    state: dict[str, Any],
+    appid: int,
+    name: str,
+    final_fen: int,
+    today_date: str | None = None,
+) -> tuple[str, int, str]:
+    """
+    更新游戏历史最低价记录，返回 (标记文本, 历史最低价_分, 历史最低日期):
+      - 无历史记录：标记 "「首次记录」"，写入当前价作为基线（不假装史低）。
+      - 现价严格低于历史最低价：标记 "「史低」"，更新最低价与日期。
+      - 现价 >= 历史最低价：标记 ""，保留原最低价与日期。
+    """
+    today = today_date or today_shanghai_str()
+    prior = get_prior_lowest(state, appid)
+    if prior is None:
+        tag = "「首次记录」"
+        low_fen, low_date = final_fen, today
+    elif final_fen < prior[0]:
+        tag = "「史低」"
+        low_fen, low_date = final_fen, today
+    else:
+        tag = ""
+        low_fen, low_date = prior
+
+    hist_map = state.get(HISTORY_STATE_KEY)
+    if not isinstance(hist_map, dict):
+        hist_map = {}
+        state[HISTORY_STATE_KEY] = hist_map
+    hist_map[str(appid)] = {
+        "name": name,
+        "lowest_fen": low_fen,
+        "lowest_yuan": round(low_fen / 100, 2),
+        "lowest_date": low_date,
+    }
+    return tag, low_fen, low_date
+
+
 # ==============================================================================
 # 五、第 1、2 层：白名单 / 公开愿望单的逐款检查（共用同一套状态规则）
 # ==============================================================================
@@ -609,17 +811,22 @@ def check_tracked_games(
     report: CheckReport,
     source_label: str = "",
     with_reviews: bool = True,
+    owned_appids: set[int] | None = None,
 ) -> None:
     """
     对一组游戏（白名单或愿望单）逐款查价，并按以下规则更新 state：
+      * 已拥有排除：若 appid 在 owned_appids 中，直接跳过不输出。
       * 基线：state.json 不存在（首次运行），或该游戏在 state 中没有有效价格记录
         （新加入的游戏）→ 只记录当前价格，不报新打折。
-      * 新打折：上次折扣为 0 而本次 > 0，或本次现价 < 上次现价。
+      * 新打折：上次折扣为 0 而本次 > 0，或本次现价 < 上次现价；跌破历史最低价时加「史低」标记。
+      * 折扣截止提醒：折扣剩余不足 48 小时时单独输出一行提醒；有新打折输出但 appdetails 未提供截止时间时明说取不到。
       * 无价格 / 不可用：输出 [无价格] 说明原因，并记录状态，不崩溃。
       * 请求失败：输出 [查价失败]，保留该游戏上次状态，不覆盖。
     """
     for game in games:
         appid = game["appid"]
+        if owned_appids and appid in owned_appids:
+            continue
         name = game["name"]
         key = str(appid)
         checked_at = now_shanghai_str()
@@ -641,14 +848,27 @@ def check_tracked_games(
 
         prev = state.get(key)
         is_baseline = first_run or not isinstance(prev, dict) or prev.get("price_status") != "priced"
+        hist_tag, low_fen, low_date = update_price_history(state, appid, name, info["final_fen"])
+        expiry_line, is_urgent_expiry = format_discount_expiry_notice(name, appid, info, prefix=tag)
 
+        reported_discount = False
         if not is_baseline:
             prev_final = int(prev["final_fen"])
             prev_discount = int(prev["discount_percent"])
             new_discount = (prev_discount == 0 and info["discount_percent"] > 0) or (info["final_fen"] < prev_final)
             if new_discount:
                 reviews = client.fetch_reviews(appid) if with_reviews else None
-                report.lines.append(format_game_line(name, appid, info, checked_at, prefix=tag, reviews=reviews))
+                report.lines.append(
+                    format_game_line(name, appid, info, checked_at, prefix=tag, reviews=reviews, hist_tag=hist_tag)
+                )
+                reported_discount = True
+                if expiry_line:
+                    report.lines.append(expiry_line)
+
+        # 即使价格较上次未变，只要折扣剩余不足 48 小时，仍单独输出一行截止提醒；
+        # 若只是 appdetails 取不到时间且价格无变化，则不破坏无变化时的 NO_CHANGE 输出。
+        if not reported_discount and is_urgent_expiry and expiry_line:
+            report.lines.append(expiry_line)
 
         state[key] = {
             "name": name,
@@ -657,6 +877,9 @@ def check_tracked_games(
             "final_fen": info["final_fen"],
             "final_yuan": round(info["final_fen"] / 100, 2),
             "discount_percent": info["discount_percent"],
+            "lowest_fen": low_fen,
+            "lowest_yuan": round(low_fen / 100, 2),
+            "lowest_date": low_date,
             "checked_at": checked_at,
         }
 
@@ -684,10 +907,67 @@ def genre_matches(wanted: list[str], genres: list[str]) -> bool:
     return False
 
 
-def scan_market(client: SteamClient, flt: dict[str, Any], report: CheckReport) -> tuple[list[dict[str, Any]], int]:
+def matched_preferred_genres(preferred: list[str], genres: list[str]) -> list[str]:
+    """返回游戏类型中命中 preferred_genres 的具体类型列表（去重保序，支持中英文对照）。"""
+    if not preferred or not genres:
+        return []
+    pref_candidates: set[str] = set()
+    for p in preferred:
+        p_norm = p.strip().lower()
+        if not p_norm:
+            continue
+        pref_candidates.add(p_norm)
+        pref_candidates.update(a.lower() for a in GENRE_ALIASES.get(p_norm, set()))
+    hits: list[str] = []
+    for g in genres:
+        g_norm = g.strip().lower()
+        if not g_norm:
+            continue
+        if any(c == g_norm or c in g_norm for c in pref_candidates):
+            if g not in hits:
+                hits.append(g)
+    return hits
+
+
+def rank_market_results(
+    matched: list[dict[str, Any]],
+    preferred_genres: list[str],
+    genre_weight: float,
+) -> list[dict[str, Any]]:
+    """
+    按偏好类型排序并标注命中类型：
+      - preferred_genres 为空时：不改动原顺序，且不加偏好标注。
+      - preferred_genres 非空时：先标注每款的 preferred_hits；
+        当 genre_weight > 0 时，命中偏好类型的结果排在未命中之前，
+        内部按 (命中类型数 * genre_weight + 折扣百分比) 降序排列，平手保持原顺序。
+    """
+    for item in matched:
+        item["preferred_hits"] = matched_preferred_genres(
+            preferred_genres, item["info"].get("genres") or []
+        )
+    if not preferred_genres or genre_weight <= 0:
+        return matched
+    indexed = list(enumerate(matched))
+    indexed.sort(
+        key=lambda pair: (
+            -(1 if pair[1]["preferred_hits"] else 0),
+            -(len(pair[1]["preferred_hits"]) * genre_weight + int(pair[1]["info"].get("discount_percent", 0))),
+            pair[0],
+        )
+    )
+    return [item for _, item in indexed]
+
+
+def scan_market(
+    client: SteamClient,
+    flt: dict[str, Any],
+    report: CheckReport,
+    owned_appids: set[int] | None = None,
+) -> tuple[list[dict[str, Any]], int]:
     """
     扫描国区特惠候选并按条件过滤，返回 (符合全部条件的游戏列表, 实际检查的候选数)。
     过滤顺序（尽量少发请求）：
+      0) 若 appid 在 owned_appids（已拥有清单）中，直接跳过，不发请求；
       1) appdetails：拿到价格、折扣、类型 → 先判断折扣、现价区间、类型；
       2) 只有前面都通过、且设置了最低好评率时，才请求好评率。
     停止条件：符合条件的游戏达到 max_valid_results，或检查的候选达到 max_candidates，或候选列表耗尽。
@@ -712,7 +992,7 @@ def scan_market(client: SteamClient, flt: dict[str, Any], report: CheckReport) -
         for appid in page:
             if len(matched) >= max_valid or checked >= max_candidates:
                 break
-            if appid in seen:
+            if appid in seen or (owned_appids and appid in owned_appids):
                 continue
             seen.add(appid)
             checked += 1
@@ -745,10 +1025,15 @@ def scan_market(client: SteamClient, flt: dict[str, Any], report: CheckReport) -
         if total and start >= total:
             break
 
+    matched = rank_market_results(
+        matched,
+        flt.get("preferred_genres") or [],
+        float(flt.get("genre_weight", MARKET_DEFAULTS["genre_weight"])),
+    )
     return matched, checked
 
 
-def describe_filters(flt: dict[str, Any]) -> str:
+def describe_filters(flt: dict[str, Any], owned_count: int = 0) -> str:
     parts = [
         f"类型={'/'.join(flt['genres']) if flt['genres'] else '不限'}",
         f"最低好评率={flt['min_positive_rate']:g}%" if flt["min_positive_rate"] > 0 else "最低好评率=不限",
@@ -758,6 +1043,10 @@ def describe_filters(flt: dict[str, Any]) -> str:
         f"有效数量上限={flt['max_valid_results']}",
         f"候选检查上限={flt['max_candidates']}",
     ]
+    if flt.get("preferred_genres"):
+        parts.append(f"偏好类型={'/'.join(flt['preferred_genres'])}(权重={flt.get('genre_weight', 20):g})")
+    if owned_count > 0:
+        parts.append(f"已排除拥有={owned_count}款")
     return "，".join(parts)
 
 
@@ -781,6 +1070,13 @@ def apply_cli_overrides(flt: dict[str, Any], args: argparse.Namespace) -> dict[s
         flt["max_valid_results"] = max(1, int(args.limit))
     if args.max_candidates is not None:
         flt["max_candidates"] = max(1, int(args.max_candidates))
+    if getattr(args, "prefer_genre", None):
+        prefs: list[str] = []
+        for g in args.prefer_genre:
+            prefs.extend(x.strip() for x in re.split(r"[,，]", g) if x.strip())
+        flt["preferred_genres"] = prefs
+    if getattr(args, "genre_weight", None) is not None:
+        flt["genre_weight"] = max(0.0, float(args.genre_weight))
     return flt
 
 
@@ -830,6 +1126,72 @@ def cmd_add(client: SteamClient, config_path: Path, term: str, pick: int, displa
     return 0
 
 
+def cmd_import_owned(client: SteamClient, config_path: Path, import_path: Path) -> int:
+    """
+    --import-owned：从文本文件批量导入已拥有游戏到 owned_appids。
+    文件格式：每行一个 appid（纯数字）或游戏名（走 storesearch 取第 1 个结果）；
+    自动忽略空行和以 # 开头的注释行，去重后写回 watchlist.json。
+    """
+    if not import_path.exists():
+        print(f"[导入失败] 找不到文件: {import_path}")
+        return 1
+    try:
+        raw_lines = import_path.read_text(encoding="utf-8").splitlines()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[导入失败] 读取文件失败: {exc}")
+        return 1
+    try:
+        cfg = load_config(config_path)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[配置读取失败] {exc}")
+        return 1
+
+    owned_list = list(cfg["owned_appids"])
+    owned_set = set(owned_list)
+    imported: list[str] = []
+    skipped: list[str] = []
+    unresolved: list[str] = []
+
+    for line_no, raw_line in enumerate(raw_lines, start=1):
+        entry = raw_line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        if entry.isdigit():
+            appid = int(entry)
+            label = f"appid={appid}"
+        else:
+            try:
+                items = client.search_games(entry)
+            except Exception as exc:  # noqa: BLE001
+                unresolved.append(f"第 {line_no} 行「{entry}」: 搜索失败（{exc}）")
+                continue
+            if not items:
+                unresolved.append(f"第 {line_no} 行「{entry}」: 未找到匹配的国区商店游戏")
+                continue
+            appid = items[0]["appid"]
+            label = f"appid={appid} ({items[0]['name']} <- 「{entry}」)"
+
+        if appid in owned_set:
+            skipped.append(label)
+        else:
+            owned_set.add(appid)
+            owned_list.append(appid)
+            imported.append(label)
+
+    cfg["raw"]["owned_appids"] = owned_list
+    save_json_atomic(config_path, cfg["raw"])
+
+    print(f"=== 批量导入已拥有游戏完成（{config_path}）===")
+    print(f"新增导入: {len(imported)} 条 | 已存在跳过: {len(skipped)} 条 | 未能解析: {len(unresolved)} 条 | 当前总数: {len(owned_list)}")
+    for item in imported:
+        print(f"  + {item}")
+    for item in skipped:
+        print(f"  = {item}（已在清单中）")
+    for item in unresolved:
+        print(f"  ! {item}")
+    return 0
+
+
 def cmd_check_one(client: SteamClient, target: str) -> int:
     """
     --check：临时查询任意游戏（数字视为 appid，否则按名称搜索取第 1 个结果）。
@@ -866,25 +1228,49 @@ def cmd_check_one(client: SteamClient, target: str) -> int:
         )
         return 0
     print(format_game_line(name, appid, info, checked_at, reviews=reviews))
+    expiry_line, _ = format_discount_expiry_notice(name, appid, info)
+    if expiry_line:
+        print(expiry_line)
     return 0
 
 
-def cmd_scan_only(client: SteamClient, config_path: Path, args: argparse.Namespace) -> int:
-    """--scan：只做大盘扫描，始终列出当前符合条件的游戏；不修改 state.json。"""
+def cmd_scan_only(client: SteamClient, config_path: Path, state_path: Path, args: argparse.Namespace) -> int:
+    """--scan：只做大盘扫描，始终列出当前符合条件的游戏；仅更新 _price_history 用于史低判定，不改动基线。"""
     try:
         cfg = load_config(config_path)
     except Exception as exc:  # noqa: BLE001
         print(f"[配置读取失败] {exc}")
         return 1
+    try:
+        state = load_state(state_path)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[状态文件读取失败] {exc}")
+        return 1
+
+    owned_set = set(cfg["owned_appids"])
     flt = apply_cli_overrides(cfg["market_scan"], args)
     report = CheckReport()
-    matched, checked = scan_market(client, flt, report)
-    print(f"=== Steam 国区特惠扫描 === 过滤条件：{describe_filters(flt)}")
+    matched, checked = scan_market(client, flt, report, owned_appids=owned_set)
+    print(f"=== Steam 国区特惠扫描 === 过滤条件：{describe_filters(flt, owned_count=len(owned_set))}")
     for i, m in enumerate(matched, start=1):
         info = m["info"]
+        store_name = info.get("store_name") or str(m["appid"])
         reviews = m["reviews"] if m["reviews"] is not None else client.fetch_reviews(m["appid"])
-        print(f"{i}. " + format_game_line(info.get("store_name") or str(m["appid"]), m["appid"], info,
-                                          m["checked_at"], reviews=reviews))
+        hist_tag, _, _ = update_price_history(state, m["appid"], store_name, info["final_fen"])
+        print(
+            f"{i}. "
+            + format_game_line(
+                store_name,
+                m["appid"],
+                info,
+                m["checked_at"],
+                reviews=reviews,
+                hist_tag=hist_tag,
+                preferred_hits=m.get("preferred_hits"),
+            )
+        )
+    if matched:
+        save_json_atomic(state_path, state)
     print(f"共检查 {checked} 个候选，{len(matched)} 款符合全部条件。")
     for line in report.failures:
         print(line)
@@ -910,10 +1296,11 @@ def cmd_run(client: SteamClient, config_path: Path, state_path: Path, args: argp
         return 1
 
     report = CheckReport()
+    owned_set = set(cfg["owned_appids"])
 
     # ---- 第 1 层：白名单（我的愿望单），永远最先 ----
     whitelist = cfg["whitelist"]
-    check_tracked_games(client, whitelist, state, first_run, report)
+    check_tracked_games(client, whitelist, state, first_run, report, owned_appids=owned_set)
     tracked_ids = {g["appid"] for g in whitelist}
 
     # ---- 第 2 层：公开 Steam 愿望单（可选）----
@@ -946,14 +1333,17 @@ def cmd_run(client: SteamClient, config_path: Path, state_path: Path, args: argp
                         f"受 steam_wishlist.max_items={max_items} 限制，本次只检查前 {max_items} 款"
                     )
                     wish_games = wish_games[:max_items]
-                check_tracked_games(client, wish_games, state, first_run, report, source_label="[愿望单] ")
+                check_tracked_games(
+                    client, wish_games, state, first_run, report,
+                    source_label="[愿望单] ", owned_appids=owned_set,
+                )
             except Exception as exc:  # noqa: BLE001
                 report.failures.append(f"[查价失败] 读取公开愿望单失败: {exc} | 查询时间: {now_shanghai_str()}")
 
     # ---- 第 3 层：国区特惠大盘扫描 ----
     flt = apply_cli_overrides(cfg["market_scan"], args)
     if flt["enabled"]:
-        matched, _ = scan_market(client, flt, report)
+        matched, _ = scan_market(client, flt, report, owned_appids=owned_set)
         prev_market = state.get(MARKET_STATE_KEY)
         market_baseline = first_run or not isinstance(prev_market, dict)
         prev_deals = prev_market.get("deals", {}) if isinstance(prev_market, dict) else {}
@@ -962,10 +1352,17 @@ def cmd_run(client: SteamClient, config_path: Path, state_path: Path, args: argp
         market_lines: list[str] = []
         for m in matched:
             appid, info = m["appid"], m["info"]
+            if appid in owned_set:
+                continue
             key = str(appid)
+            store_name = info.get("store_name") or key
+            hist_tag, low_fen, low_date = update_price_history(state, appid, store_name, info["final_fen"])
             reviews = m["reviews"] if m["reviews"] is not None else client.fetch_reviews(appid)
-            line = format_game_line(info.get("store_name") or key, appid, info, m["checked_at"],
-                                    prefix="[特惠] ", reviews=reviews)
+            line = format_game_line(
+                store_name, appid, info, m["checked_at"],
+                prefix="[特惠] ", reviews=reviews,
+                hist_tag=hist_tag, preferred_hits=m.get("preferred_hits"),
+            )
             if not flt["only_new_discounts"]:
                 market_lines.append(line)  # 每次都列出当前符合条件的特惠
             elif not market_baseline:
@@ -977,13 +1374,16 @@ def cmd_run(client: SteamClient, config_path: Path, state_path: Path, args: argp
                 ):
                     market_lines.append(line + " | 价格更低")
             new_deals[key] = {
-                "name": info.get("store_name") or key,
+                "name": store_name,
                 "final_fen": info["final_fen"],
                 "discount_percent": info["discount_percent"],
+                "lowest_fen": low_fen,
+                "lowest_yuan": round(low_fen / 100, 2),
+                "lowest_date": low_date,
                 "checked_at": m["checked_at"],
             }
         if market_lines:
-            report.lines.append(f"=== Steam 国区特惠（{describe_filters(flt)}）===")
+            report.lines.append(f"=== Steam 国区特惠（{describe_filters(flt, owned_count=len(owned_set))}）===")
             report.lines.extend(market_lines)
         state[MARKET_STATE_KEY] = {"deals": new_deals, "checked_at": now_shanghai_str()}
 
@@ -1021,12 +1421,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--add", type=str, metavar="关键词", help="按游戏名搜索并添加到白名单")
     parser.add_argument("--pick", type=int, default=1, help="配合 --add 使用，选择第几个搜索结果（默认 1）")
     parser.add_argument("--display-name", type=str, default=None, help="配合 --add 使用，自定义写入白名单的显示名")
+    parser.add_argument("--import-owned", type=Path, metavar="文件",
+                        help="从文本文件批量导入已拥有游戏到 owned_appids（每行一个 appid 或游戏名，忽略空行和 # 注释）")
     parser.add_argument("--check", type=str, metavar="游戏名或appid",
                         help="临时查询任意游戏的实时国区价格、类型与好评率（不修改配置和状态）")
     # 大盘扫描
-    parser.add_argument("--scan", action="store_true", help="只做国区特惠大盘扫描，始终列出当前符合条件的游戏（不修改状态）")
+    parser.add_argument("--scan", action="store_true", help="只做国区特惠大盘扫描，始终列出当前符合条件的游戏")
     parser.add_argument("--genre", action="append", metavar="类型",
                         help="游戏类型过滤，可重复或用逗号分隔，如 --genre 动作 --genre 角色扮演")
+    parser.add_argument("--prefer-genre", action="append", metavar="类型",
+                        help="偏好游戏类型（排序加权并标注，不淘汰未命中游戏），可重复或用逗号分隔")
+    parser.add_argument("--genre-weight", type=float, metavar="权重",
+                        help="偏好类型排序权重（默认 20，对应 market_scan.genre_weight）")
     parser.add_argument("--min-positive", type=float, metavar="百分比", help="最低好评率（0-100）")
     parser.add_argument("--min-price", type=float, metavar="元", help="最低现价（元）")
     parser.add_argument("--max-price", type=float, metavar="元", help="最高现价（元）")
@@ -1044,10 +1450,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_search(client, args.search)
     if args.add:
         return cmd_add(client, args.config, args.add, args.pick, args.display_name)
+    if args.import_owned:
+        return cmd_import_owned(client, args.config, args.import_owned)
     if args.check:
         return cmd_check_one(client, args.check)
     if args.scan:
-        return cmd_scan_only(client, args.config, args)
+        return cmd_scan_only(client, args.config, args.state, args)
     return cmd_run(client, args.config, args.state, args)
 
 

@@ -1,5 +1,5 @@
 {
-  "_comment": "Steam 国区盯价配置文件（标准 JSON，不能写 // 注释，说明都放在以 _comment 开头的字段里）。分为：whitelist 白名单（我的愿望单，最先读取）、steam_wishlist 公开 Steam 愿望单同步（可选）、market_scan 国区特惠大盘扫描及过滤条件。",
+  "_comment": "Steam 国区盯价配置文件（标准 JSON，不能写 // 注释，说明都放在以 _comment 开头的字段里）。分为：whitelist 白名单（我的愿望单，最先读取）、owned_appids 已拥有排除清单、steam_wishlist 公开 Steam 愿望单同步（可选）、market_scan 国区特惠大盘扫描及过滤条件。",
   "_comment_whitelist": "白名单 = 我的愿望单，每次运行最先逐款查价。每条需要 appid 和 name；example: true 表示示例条目，可删除或替换。也兼容旧键名 games。可用 --search 查 appid，或用 --add 直接添加。",
   "whitelist": [
     {
@@ -13,6 +13,8 @@
       "example": true
     }
   ],
+  "_comment_owned_appids": "已拥有游戏排除清单（appid 整数数组，也兼容纯数字字符串）。大盘扫描和各类输出均会跳过这些 appid；默认 [] 不改变原有行为。示例：[1245620, 367520]。也可用 --import-owned <文本文件> 批量导入（每行一个 appid 或游戏名，游戏名自动走 storesearch 解析）。",
+  "owned_appids": [],
   "_comment_steam_wishlist": "可选：同步某个公开的 Steam 愿望单。enabled 为 true 时生效；steamid 填 17 位 64 位 SteamID（形如 7656119xxxxxxxxxx），且该愿望单需设为公开。愿望单中与白名单重复的游戏会跳过（白名单优先）。max_items 为每次最多检查的愿望单游戏数量（按愿望单顺序，默认 100，填 0 表示不限制），因为每款游戏至少需要 1 次请求且请求间隔不少于 1 秒，避免超大愿望单导致运行过久。默认关闭，不影响直接运行。",
   "steam_wishlist": {
     "enabled": false,
@@ -20,11 +22,14 @@
     "max_items": 100
   },
   "_comment_market_scan": "国区特惠大盘扫描。enabled: 常规运行时是否扫描大盘；only_new_discounts: true 时常规运行只报告新进入符合条件列表或价格更低的特惠（首次只建基线，保证无变化时输出 NO_CHANGE），false 时每次都列出当前符合条件的特惠；--scan 模式无视此项，始终列出当前符合条件的特惠。",
-  "_comment_filters": "过滤条件：genres 游戏类型列表（中文或英文均可，如 [\"动作\", \"角色扮演\"]，[] 表示不限）；min_positive_rate 最低好评率 0-100（0 不限）；min_price_yuan / max_price_yuan 现价区间，单位元（null 不限）；min_discount_percent 最低折扣百分比（0 不限）；max_valid_results 读取有效数据的数量上限（凑够即停止）；max_candidates 最多检查的候选游戏数（安全上限，防止条件过严时请求过多）。命令行 --genre/--min-positive/--min-price/--max-price/--min-discount/--limit/--max-candidates 可临时覆盖这些值。",
+  "_comment_filters": "过滤条件：genres 游戏类型硬过滤列表（中文或英文均可，如 [\"动作\", \"角色扮演\"]，[] 表示不限）；min_positive_rate 最低好评率 0-100（0 不限）；min_price_yuan / max_price_yuan 现价区间，单位元（null 不限）；min_discount_percent 最低折扣百分比（0 不限）；max_valid_results 读取有效数据的数量上限（凑够即停止）；max_candidates 最多检查的候选游戏数（安全上限，防止条件过严时请求过多）。命令行 --genre/--min-positive/--min-price/--max-price/--min-discount/--limit/--max-candidates 可临时覆盖这些值。",
+  "_comment_preferred_genres": "类型偏好排序（软偏好，不会过滤掉不命中的游戏）：preferred_genres 偏好类型列表（中文或英文均可，如 [\"角色扮演\", \"动作\"]，[] 表示关闭偏好排序并保持原顺序）；genre_weight 每个命中偏好类型的排序权重（默认 20，越大越优先多类型命中，按 命中偏好类型数 * genre_weight + 折扣百分比 排序，且命中偏好的结果排在未命中之前并在输出行标注命中类型）。命令行可用 --prefer-genre / --genre-weight 临时覆盖。",
   "market_scan": {
     "enabled": true,
     "only_new_discounts": true,
     "genres": [],
+    "preferred_genres": [],
+    "genre_weight": 20,
     "min_positive_rate": 0,
     "min_price_yuan": null,
     "max_price_yuan": null,
