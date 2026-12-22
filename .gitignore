@@ -1,0 +1,6 @@
+# 运行时本地状态文件与 Python 缓存
+state.json
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
