@@ -7,22 +7,26 @@
 ```text
 .
 └── skills/
-│   ├── bilibili-video/          # B站视频获取与四路智能混合抽帧 Skill（双端通用）
-│   │   ├── SKILL.md
-│   │   └── scripts/
-│   │       ├── _common.py
-│   │       ├── bili_auto.py
-│   │       └── bili.py
-│   ├── steam-price-watcher/     # Steam 国区盯价与特惠筛选 Skill（全端通用）
-│       ├── SKILL.md
-│       ├── watchlist.example.json
-│       └── scripts/
-│           └── steam_price_watcher.py
-│   └── design-craft/            # UI 设计三阶段流水线（选型→定向→精修）
-│       ├── SKILL.md
-│       ├── ui-ux-pro-max/
-│       ├── frontend-design/
-│       └── de-ai-ui/
+    ├── bilibili-video/          # B站视频获取与四路智能混合抽帧 Skill（双端通用）
+    │   ├── SKILL.md
+    │   └── scripts/
+    │       ├── _common.py
+    │       ├── bili_auto.py
+    │       └── bili.py
+    ├── steam-price-watcher/     # Steam 国区盯价与特惠筛选 Skill（全端通用）
+    │   ├── SKILL.md
+    │   ├── watchlist.example.json
+    │   └── scripts/
+    │       └── steam_price_watcher.py
+    ├── design-craft/            # UI 设计三阶段流水线（选型→定向→精修）
+    │   ├── SKILL.md
+    │   ├── ui-ux-pro-max/
+    │   ├── frontend-design/
+    │   └── de-ai-ui/
+    └── win-ui-snap/             # Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 Skill
+        ├── SKILL.md
+        └── scripts/
+            └── ui-snap.ps1
 ```
 
 ---
@@ -66,7 +70,6 @@
 
 详细安装与命令见 [`skills/steam-price-watcher/SKILL.md`](skills/steam-price-watcher/SKILL.md)。
 
-
 ### 3. `design-craft` — UI 设计三阶段流水线
 
 路径：[`skills/design-craft/`](skills/design-craft/SKILL.md)
@@ -80,3 +83,15 @@
 - ui-ux-pro-max：[nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)，MIT
 - frontend-design：[anthropics/skills](https://github.com/anthropics/skills)，Apache-2.0
 - de-ai-ui：[tinydesign-wq/chris-skills](https://github.com/tinydesign-wq/chris-skills)，MIT
+
+### 4. `win-ui-snap` — Windows 桌面 UI 无打扰离屏截屏自检
+
+路径：[`skills/win-ui-snap/`](skills/win-ui-snap/SKILL.md)
+
+开发 Windows 桌面应用（Rust/Direct2D、WPF、WinUI、Qt、Electron、WinForms 等）时，让 AI 在不打扰用户当前桌面的前提下自动完成「启动 → 离屏截屏 → 读图视觉验收」闭环。
+
+- **离屏无打扰**：默认通过 `CreateProcessW` 将窗口直接定位到虚拟屏幕可视区外并以 `SW_SHOWNOACTIVATE` 启动，捕获后立即钉在屏外并保护/归还原前台焦点。
+- **高 DPI + 硬件加速兼容**：`PER_MONITOR_AWARE_V2` 物理像素捕获 + `PrintWindow(PW_RENDERFULLCONTENT)`，支持 Direct2D / DWM 合成帧且内置空白帧自检（极端情况支持 `-OnScreen` 回退）。
+- **零依赖 & 进程安全**：纯 PowerShell 5.1 / 7+ 单文件脚本，支持 `-Exe` 启动截屏（仅关闭本次启动的进程）或 `-ProcessId` 截取已有窗口。
+
+详细用法见 [`skills/win-ui-snap/SKILL.md`](skills/win-ui-snap/SKILL.md)。
