@@ -13,11 +13,16 @@
 │   │       ├── _common.py
 │   │       ├── bili_auto.py
 │   │       └── bili.py
-│   └── steam-price-watcher/     # Steam 国区盯价与特惠筛选 Skill（全端通用）
+│   ├── steam-price-watcher/     # Steam 国区盯价与特惠筛选 Skill（全端通用）
 │       ├── SKILL.md
 │       ├── watchlist.example.json
 │       └── scripts/
 │           └── steam_price_watcher.py
+│   └── design-craft/            # UI 设计三阶段流水线（选型→定向→精修）
+│       ├── SKILL.md
+│       ├── ui-ux-pro-max/
+│       ├── frontend-design/
+│       └── de-ai-ui/
 ```
 
 ---
@@ -60,3 +65,18 @@
   自己的 `watchlist.json` / `state.json` 已被 `.gitignore` 忽略。
 
 详细安装与命令见 [`skills/steam-price-watcher/SKILL.md`](skills/steam-price-watcher/SKILL.md)。
+
+
+### 3. `design-craft` — UI 设计三阶段流水线
+
+路径：[`skills/design-craft/`](skills/design-craft/SKILL.md)
+
+把三个开源设计技能合成一条流水线：选型（设计数据库检索风格/配色/字体）→
+定向（审美方向与布局决定）→ 精修（去 AI 味四步：8px 网格、中性灰阶+单主色、
+线性图标、文案净化与等宽数字）。新建界面走三段，美化走后两段。
+
+**来源与许可证**（合成编排层为原创整合，子目录内容版权归原作者）：
+
+- ui-ux-pro-max：[nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)，MIT
+- frontend-design：[anthropics/skills](https://github.com/anthropics/skills)，Apache-2.0
+- de-ai-ui：[tinydesign-wq/chris-skills](https://github.com/tinydesign-wq/chris-skills)，MIT
