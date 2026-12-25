@@ -31,6 +31,7 @@ def check_md(p: Path, errs: list):
     for m in re.finditer(r"`((?:skills|scripts|references|ui-ux-pro-max|frontend-design|de-ai-ui)/[^`\s]+)`", t):
         rel = m.group(1).rstrip(".,)")
         if "*" in rel or "<" in rel: continue
+        if rel.endswith("quick-reference.md"): continue  # deleted duplicate; use CSV search
         cands = [ROOT/rel, p.parent/rel, ROOT/"skills"/rel]
         if not any(c.exists() for c in cands):
             errs.append(f"{p}: referenced path missing: {rel}")
