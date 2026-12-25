@@ -7,13 +7,18 @@
 ```text
 .
 ├── skills/
-│   └── bilibili-video/          # B站视频获取与四路智能混合抽帧 Skill（双端通用）
+│   ├── bilibili-video/          # B站视频获取与四路智能混合抽帧 Skill（双端通用）
+│   │   ├── SKILL.md
+│   │   └── scripts/
+│   │       ├── _common.py
+│   │       ├── bili_auto.py
+│   │       └── bili.py
+│   └── steam-price-watcher/     # Steam 国区盯价与特惠筛选 Skill（全端通用）
 │       ├── SKILL.md
+│       ├── watchlist.example.json
 │       └── scripts/
-│           ├── _common.py
-│           ├── bili_auto.py
-│           └── bili.py
-├── steam_price_watcher.py       # Steam 国区盯价与特惠过滤脚本（原样保留）
+│           └── steam_price_watcher.py
+├── steam_price_watcher.py       # 旧版根目录脚本（保留兼容，新版见 skills/steam-price-watcher/）
 └── watchlist.json
 ```
 
@@ -38,13 +43,36 @@
 
 详细安装与命令见 [`skills/bilibili-video/SKILL.md`](skills/bilibili-video/SKILL.md)。
 
+### 2. `steam-price-watcher` — Steam 国区盯价与特惠筛选
+
+路径：[`skills/steam-price-watcher/`](skills/steam-price-watcher/SKILL.md)
+
+让 AI 查 Steam 价格时先跑脚本拿国区实时价（关注名单新打折、公开愿望单、
+特惠大盘全量候选），筛选和买/等结论在看完全量、算过捆绑包补完价之后，
+禁止凭记忆报价格。
+
+- **Windows / Linux / macOS 全端通用**：纯 Python 3 标准库、零第三方依赖、
+  不用建 venv，无需登录 Steam、无需 API Key；强制 UTF-8 控制台输出，
+  配置兼容 UTF-8 / UTF-8-BOM / GB18030，TLS 默认校验、代理证书链异常自动降级。
+- **四层读取**：关注名单 → 公开愿望单同步（可选）→ 国区特惠大盘扫描
+  （类型/好评率/价格/折扣过滤，已拥有排除）→ `--check` 临时查单款。
+- **状态与史低**：`state.json` 记录上次价格，只报新打折，无变化输出
+  `NO_CHANGE`；查价失败明确报错，绝不把失败当没打折。
+- **个人数据不进仓库**：仓库只有 `watchlist.example.json` 示例配置，
+  自己的 `watchlist.json` / `state.json` 已被 `.gitignore` 忽略。
+
+详细安装与命令见 [`skills/steam-price-watcher/SKILL.md`](skills/steam-price-watcher/SKILL.md)。
+
 ---
 
 ## 其他保留脚本
 
-### Steam 国区盯价工具（`steam_price_watcher.py`）
+### Steam 国区盯价工具（根目录旧版 `steam_price_watcher.py`）
 
-纯 Python 3 标准库实现的 Steam 国区游戏价格监控与特惠筛选脚本，零第三方依赖，无需登录 Steam，也无需 API Key（脚本与 `watchlist.json` 保持原样未改动）。
+根目录脚本为旧版保留兼容；新版已迁入上面的 `steam-price-watcher` Skill
+（全端通用），后续更新以 Skill 版为准。
+
+纯 Python 3 标准库实现的 Steam 国区游戏价格监控与特惠筛选脚本，零第三方依赖，无需登录 Steam，也无需 API Key。
 
 #### 快速开始
 
