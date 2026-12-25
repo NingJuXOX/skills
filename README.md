@@ -1,39 +1,82 @@
-# Personal AI Agent Skills（个人技能与工具仓库）
+# Personal AI Agent Skills（个人技能仓库）
 
-个人维护的 AI Agent Skills 与实用脚本合集。
+个人维护的 AI Agent Skills 合集，按 **工具 / 设计 / 娱乐** 分类索引；物理目录统一保持标准的 `skills/<skill-name>/SKILL.md` 扁平结构，方便各类 Agent 与安装器直接发现。
+
+## 分类总览
+
+| 分类 | Skill | 简介 | 平台支持 |
+|---|---|---|---|
+| **工具** | [`win-ui-snap`](skills/win-ui-snap/SKILL.md) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | 仅 Windows |
+| **设计** | [`design-craft`](skills/design-craft/SKILL.md) | UI 设计三阶段流水线（选型 → 定向 → 精修） | 全平台 |
+| **娱乐** | [`bilibili-video`](skills/bilibili-video/SKILL.md) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P） | Windows / Linux / macOS |
+| **娱乐** | [`steam-price-watcher`](skills/steam-price-watcher/SKILL.md) | Steam 国区盯价与特惠筛选（纯标准库、零依赖） | Windows / Linux / macOS |
 
 ## 目录结构
 
 ```text
 .
 └── skills/
-    ├── bilibili-video/          # B站视频获取与四路智能混合抽帧 Skill（双端通用）
+    ├── win-ui-snap/             # [工具] Windows 桌面程序无打扰离屏截屏与 UI 视觉自检
+    │   ├── SKILL.md
+    │   └── scripts/
+    │       └── ui-snap.ps1
+    ├── design-craft/            # [设计] UI 设计三阶段流水线（选型→定向→精修）
+    │   ├── SKILL.md
+    │   ├── ui-ux-pro-max/
+    │   ├── frontend-design/
+    │   └── de-ai-ui/
+    ├── bilibili-video/          # [娱乐] B站视频获取与四路智能混合抽帧
     │   ├── SKILL.md
     │   └── scripts/
     │       ├── _common.py
     │       ├── bili_auto.py
     │       └── bili.py
-    ├── steam-price-watcher/     # Steam 国区盯价与特惠筛选 Skill（全端通用）
-    │   ├── SKILL.md
-    │   ├── watchlist.example.json
-    │   └── scripts/
-    │       └── steam_price_watcher.py
-    ├── design-craft/            # UI 设计三阶段流水线（选型→定向→精修）
-    │   ├── SKILL.md
-    │   ├── ui-ux-pro-max/
-    │   ├── frontend-design/
-    │   └── de-ai-ui/
-    └── win-ui-snap/             # Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 Skill
+    └── steam-price-watcher/     # [娱乐] Steam 国区盯价与特惠筛选
         ├── SKILL.md
+        ├── watchlist.example.json
         └── scripts/
-            └── ui-snap.ps1
+            └── steam_price_watcher.py
 ```
 
 ---
 
-## Skills
+## 工具
 
-### 1. `bilibili-video` — B站视频获取与关键帧抽帧
+### `win-ui-snap` — Windows 桌面 UI 无打扰离屏截屏自检（仅支持 Windows）
+
+路径：[`skills/win-ui-snap/`](skills/win-ui-snap/SKILL.md)
+
+开发 Windows 桌面应用（Rust/Direct2D、WPF、WinUI、Qt、Electron、WinForms 等）时，让 AI 在不打扰用户当前桌面的前提下自动完成「启动 → 离屏截屏 → 读图视觉验收」闭环。**仅支持 Windows**（Linux 建议改用 `Xvfb` 虚拟帧缓冲方案，macOS 建议改用 `screencapture -l <windowID>` 且需授予「屏幕录制」权限）。
+
+- **离屏无打扰**：默认通过 `CreateProcessW` 将窗口直接定位到虚拟屏幕可视区外并以 `SW_SHOWNOACTIVATE` 启动，捕获后立即钉在屏外，并配合前台焦点锁与 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` 避免干扰当前工作。
+- **高 DPI + 硬件加速兼容**：`PER_MONITOR_AWARE_V2` 物理像素捕获 + `PrintWindow(PW_RENDERFULLCONTENT)`，支持 Direct2D / DWM 合成帧且内置空白帧自检（极端情况支持 `-OnScreen` 回退）。
+- **零依赖 & 进程安全**：纯 PowerShell 5.1 / 7+ 单文件脚本，支持 `-Exe` 启动截屏（仅关闭本次启动的进程）或 `-ProcessId` 截取已有窗口。
+
+详细用法见 [`skills/win-ui-snap/SKILL.md`](skills/win-ui-snap/SKILL.md)。
+
+---
+
+## 设计
+
+### `design-craft` — UI 设计三阶段流水线
+
+路径：[`skills/design-craft/`](skills/design-craft/SKILL.md)
+
+把三个开源设计技能合成一条流水线：选型（设计数据库检索风格/配色/字体）→
+定向（审美方向与布局决定）→ 精修（去 AI 味四步：8px 网格、中性灰阶+单主色、
+线性图标、文案净化与等宽数字）。新建界面走三段，美化走后两段。
+
+**来源与许可证**（合成编排层为原创整合，子目录内容版权归原作者）：
+
+- ui-ux-pro-max：[nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)，MIT
+- frontend-design：[anthropics/skills](https://github.com/anthropics/skills)，Apache-2.0
+- de-ai-ui：[tinydesign-wq/chris-skills](https://github.com/tinydesign-wq/chris-skills)，MIT
+
+---
+
+## 娱乐
+
+### `bilibili-video` — B站视频获取与关键帧抽帧
 
 路径：[`skills/bilibili-video/`](skills/bilibili-video/SKILL.md)
 
@@ -50,7 +93,7 @@
 
 详细安装与命令见 [`skills/bilibili-video/SKILL.md`](skills/bilibili-video/SKILL.md)。
 
-### 2. `steam-price-watcher` — Steam 国区盯价与特惠筛选
+### `steam-price-watcher` — Steam 国区盯价与特惠筛选
 
 路径：[`skills/steam-price-watcher/`](skills/steam-price-watcher/SKILL.md)
 
@@ -69,29 +112,3 @@
   自己的 `watchlist.json` / `state.json` 已被 `.gitignore` 忽略。
 
 详细安装与命令见 [`skills/steam-price-watcher/SKILL.md`](skills/steam-price-watcher/SKILL.md)。
-
-### 3. `design-craft` — UI 设计三阶段流水线
-
-路径：[`skills/design-craft/`](skills/design-craft/SKILL.md)
-
-把三个开源设计技能合成一条流水线：选型（设计数据库检索风格/配色/字体）→
-定向（审美方向与布局决定）→ 精修（去 AI 味四步：8px 网格、中性灰阶+单主色、
-线性图标、文案净化与等宽数字）。新建界面走三段，美化走后两段。
-
-**来源与许可证**（合成编排层为原创整合，子目录内容版权归原作者）：
-
-- ui-ux-pro-max：[nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)，MIT
-- frontend-design：[anthropics/skills](https://github.com/anthropics/skills)，Apache-2.0
-- de-ai-ui：[tinydesign-wq/chris-skills](https://github.com/tinydesign-wq/chris-skills)，MIT
-
-### 4. `win-ui-snap` — Windows 桌面 UI 无打扰离屏截屏自检（仅支持 Windows）
-
-路径：[`skills/win-ui-snap/`](skills/win-ui-snap/SKILL.md)
-
-开发 Windows 桌面应用（Rust/Direct2D、WPF、WinUI、Qt、Electron、WinForms 等）时，让 AI 在不打扰用户当前桌面的前提下自动完成「启动 → 离屏截屏 → 读图视觉验收」闭环。**仅支持 Windows**（Linux 建议改用 `Xvfb` 虚拟帧缓冲方案，macOS 建议改用 `screencapture -l <windowID>` 且需授予「屏幕录制」权限）。
-
-- **离屏无打扰**：默认通过 `CreateProcessW` 将窗口直接定位到虚拟屏幕可视区外并以 `SW_SHOWNOACTIVATE` 启动，捕获后立即钉在屏外并保护/归还原前台焦点。
-- **高 DPI + 硬件加速兼容**：`PER_MONITOR_AWARE_V2` 物理像素捕获 + `PrintWindow(PW_RENDERFULLCONTENT)`，支持 Direct2D / DWM 合成帧且内置空白帧自检（极端情况支持 `-OnScreen` 回退）。
-- **零依赖 & 进程安全**：纯 PowerShell 5.1 / 7+ 单文件脚本，支持 `-Exe` 启动截屏（仅关闭本次启动的进程）或 `-ProcessId` 截取已有窗口。
-
-详细用法见 [`skills/win-ui-snap/SKILL.md`](skills/win-ui-snap/SKILL.md)。
