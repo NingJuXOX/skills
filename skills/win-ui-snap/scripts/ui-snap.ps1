@@ -93,7 +93,15 @@ public static class WinUiSnapNative {
     public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
     public const uint SWP_NOSIZE         = 0x0001;
     public const uint SWP_NOACTIVATE     = 0x0010;
+    public const uint SWP_FRAMECHANGED   = 0x0020;
     public const uint SWP_NOOWNERZORDER  = 0x0200;
+
+    public const int GWL_EXSTYLE         = -20;
+    public const int WS_EX_TOOLWINDOW    = 0x00000080;
+    public const int WS_EX_NOACTIVATE    = 0x08000000;
+
+    public const uint LSFW_LOCK          = 1;
+    public const uint LSFW_UNLOCK        = 2;
 
     public const int SM_XVIRTUALSCREEN  = 76;
     public const int SM_YVIRTUALSCREEN  = 77;
@@ -111,6 +119,15 @@ public static class WinUiSnapNative {
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool LockSetForegroundWindow(uint uLockCode);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int SetWindowLongW(IntPtr hWnd, int nIndex, int dwNewLong);
 
     [DllImport("user32.dll")]
     public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -256,9 +273,15 @@ $offX   = $vLeft + $vWidth + 1600
 $offY   = $vTop
 
 $prevFg = [WinUiSnapNative]::GetForegroundWindow()
+$fgLocked = $false
 $spawned = $false
 $proc = $null
 $targetPid = [uint32]$ProcessId
+
+if ($offScreenMode) {
+    # 锁定前台焦点切换（不影响用户主动点击/Alt+Tab，finally 块保证解锁）
+    $fgLocked = [WinUiSnapNative]::LockSetForegroundWindow([WinUiSnapNative]::LSFW_LOCK)
+}
 
 if ($ProcessId -le 0) {
     $exeFull = (Resolve-Path -LiteralPath $Exe).Path
@@ -297,8 +320,14 @@ try {
     }
 
     if ($offScreenMode) {
+        # 仅在截完即关的离屏模式下附加 WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW，防任务栏闪烁与二次抢焦点
+        if (-not $KeepOpen) {
+            $exStyle = [WinUiSnapNative]::GetWindowLongW($hwnd, [WinUiSnapNative]::GWL_EXSTYLE)
+            $newStyle = $exStyle -bor [WinUiSnapNative]::WS_EX_NOACTIVATE -bor [WinUiSnapNative]::WS_EX_TOOLWINDOW
+            [void][WinUiSnapNative]::SetWindowLongW($hwnd, [WinUiSnapNative]::GWL_EXSTYLE, $newStyle)
+        }
         # Pin off-screen immediately in case the app centered itself on startup, and restore user focus.
-        $flags = [WinUiSnapNative]::SWP_NOSIZE -bor [WinUiSnapNative]::SWP_NOACTIVATE -bor [WinUiSnapNative]::SWP_NOOWNERZORDER
+        $flags = [WinUiSnapNative]::SWP_NOSIZE -bor [WinUiSnapNative]::SWP_NOACTIVATE -bor [WinUiSnapNative]::SWP_NOOWNERZORDER -bor [WinUiSnapNative]::SWP_FRAMECHANGED
         [void][WinUiSnapNative]::SetWindowPos($hwnd, [WinUiSnapNative]::HWND_BOTTOM, $offX, $offY, 0, 0, $flags)
         if ($prevFg -ne [IntPtr]::Zero -and [WinUiSnapNative]::GetForegroundWindow() -eq $hwnd) {
             [void][WinUiSnapNative]::SetForegroundWindow($prevFg)
@@ -359,6 +388,9 @@ try {
     }
     Write-Output "OK $outFull ${w}x${h} mode=$modeTag blank=$looksBlank"
 } finally {
+    if ($fgLocked) {
+        [void][WinUiSnapNative]::LockSetForegroundWindow([WinUiSnapNative]::LSFW_UNLOCK)
+    }
     if ($spawned -and -not $KeepOpen -and $null -ne $proc -and -not $proc.HasExited) {
         try {
             [void]$proc.CloseMainWindow()
