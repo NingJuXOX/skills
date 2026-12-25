@@ -1,0 +1,6 @@
+# 个人盯列表与状态，不要提交到公开仓库
+scripts/repos.json
+scripts/versions.json
+scripts/history.jsonl
+scripts/pending.json
+__pycache__/

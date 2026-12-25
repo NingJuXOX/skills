@@ -10,6 +10,7 @@
 | **设计** | [`design-craft`](skills/design-craft/SKILL.md) | UI 设计三阶段流水线（选型 → 定向 → 精修） | 全平台 |
 | **自动化脚本（助理型 AI 专用）** | [`bilibili-video`](skills/bilibili-video/SKILL.md) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P） | Windows / Linux / macOS |
 | **自动化脚本（助理型 AI 专用）** | [`steam-price-watcher`](skills/steam-price-watcher/SKILL.md) | Steam 国区盯价与特惠筛选（纯标准库、零依赖） | Windows / Linux / macOS |
+| **自动化脚本（助理型 AI 专用）** | [`github-release-watcher`](skills/github-release-watcher/SKILL.md) | GitHub 项目 Release 更新盯梢（纯标准库、零依赖） | Windows / Linux / macOS |
 
 ## 目录结构
 
@@ -31,11 +32,16 @@
     │       ├── _common.py
     │       ├── bili_auto.py
     │       └── bili.py
-    └── steam-price-watcher/     # [自动化脚本（助理型 AI 专用）] Steam 国区盯价与特惠筛选
+    ├── steam-price-watcher/     # [自动化脚本（助理型 AI 专用）] Steam 国区盯价与特惠筛选
+    │   ├── SKILL.md
+    │   ├── watchlist.example.json
+    │   └── scripts/
+    │       └── steam_price_watcher.py
+    └── github-release-watcher/  # [自动化脚本（助理型 AI 专用）] GitHub 项目 Release 更新盯梢
         ├── SKILL.md
-        ├── watchlist.example.json
+        ├── repos.example.json
         └── scripts/
-            └── steam_price_watcher.py
+            └── check_releases.py
 ```
 
 ---
@@ -112,3 +118,22 @@
   自己的 `watchlist.json` / `state.json` 已被 `.gitignore` 忽略。
 
 详细安装与命令见 [`skills/steam-price-watcher/SKILL.md`](skills/steam-price-watcher/SKILL.md)。
+
+### `github-release-watcher` — GitHub 项目更新盯梢
+
+路径：[`skills/github-release-watcher/`](skills/github-release-watcher/SKILL.md)
+
+让 AI 查 GitHub 项目版本时先跑脚本直连 GitHub API（正式 Release 优先，
+无 Release 回退 tag、再回退最新 commit），禁止凭记忆或搜索摘要报版本号。
+
+- **Windows / Linux / macOS 全端通用**：纯 Python 3 标准库、零第三方依赖、
+  不用建 venv，无需登录 GitHub；强制 UTF-8 控制台输出，
+  配置兼容 UTF-8 / UTF-8-BOM / GB18030。
+- **两种用法**：`--repo owner/name` 临时查单项目最新版与更新日志；
+  `--add` 加入盯列表后定期检查，只报新版（首次只记基线，跳版逐版列）。
+- **防丢机制**：新版先入 `pending.json`，通知成功后 `--ack` 清除，
+  没确认的更新下次重复带出；查询失败明说原因，绝不把失败当没新版。
+- **个人数据不进仓库**：仓库只有 `repos.example.json` 示例，
+  自己的盯列表与状态文件已被 `.gitignore` 忽略。
+
+详细安装与命令见 [`skills/github-release-watcher/SKILL.md`](skills/github-release-watcher/SKILL.md)。
