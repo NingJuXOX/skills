@@ -84,11 +84,11 @@
 - frontend-design：[anthropics/skills](https://github.com/anthropics/skills)，Apache-2.0
 - de-ai-ui：[tinydesign-wq/chris-skills](https://github.com/tinydesign-wq/chris-skills)，MIT
 
-### 4. `win-ui-snap` — Windows 桌面 UI 无打扰离屏截屏自检
+### 4. `win-ui-snap` — Windows 桌面 UI 无打扰离屏截屏自检（仅支持 Windows）
 
 路径：[`skills/win-ui-snap/`](skills/win-ui-snap/SKILL.md)
 
-开发 Windows 桌面应用（Rust/Direct2D、WPF、WinUI、Qt、Electron、WinForms 等）时，让 AI 在不打扰用户当前桌面的前提下自动完成「启动 → 离屏截屏 → 读图视觉验收」闭环。
+开发 Windows 桌面应用（Rust/Direct2D、WPF、WinUI、Qt、Electron、WinForms 等）时，让 AI 在不打扰用户当前桌面的前提下自动完成「启动 → 离屏截屏 → 读图视觉验收」闭环。**仅支持 Windows**（Linux 建议改用 `Xvfb` 虚拟帧缓冲方案，macOS 建议改用 `screencapture -l <windowID>` 且需授予「屏幕录制」权限）。
 
 - **离屏无打扰**：默认通过 `CreateProcessW` 将窗口直接定位到虚拟屏幕可视区外并以 `SW_SHOWNOACTIVATE` 启动，捕获后立即钉在屏外并保护/归还原前台焦点。
 - **高 DPI + 硬件加速兼容**：`PER_MONITOR_AWARE_V2` 物理像素捕获 + `PrintWindow(PW_RENDERFULLCONTENT)`，支持 Direct2D / DWM 合成帧且内置空白帧自检（极端情况支持 `-OnScreen` 回退）。

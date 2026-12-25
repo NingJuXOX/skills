@@ -5,6 +5,10 @@ description: Windows 桌面程序无打扰离屏截屏与 UI 视觉自检。开�
 
 # Windows 桌面 UI 无打扰截屏自检（win-ui-snap）
 
+> **平台限制：仅支持 Windows**（依赖 Win32 API 与 PowerShell，不支持 macOS / Linux）。
+> - **Linux 替代建议**：使用 `Xvfb` 虚拟帧缓冲配合 `import` / `scrot` / `ffmpeg` 实现后台独立虚拟显示截屏。
+> - **macOS 替代建议**：使用系统自带 `screencapture -l <windowID>`（配合 `CGWindowListCopyWindowInfo` 获取窗口 ID，首次需授予系统「屏幕录制」权限）。
+
 用于在开发 Windows 桌面应用时，让 AI 自动完成「**编译 → 离屏无打扰截屏 → 读图视觉自检 → 修复复测**」闭环，不打断用户当前桌面工作。
 
 ## 为什么用离屏模式（而非新建隐藏桌面）
