@@ -1,6 +1,6 @@
 # Personal AI Agent Skills（个人技能仓库）
 
-个人维护的 AI Agent Skills 合集，按 **工具 / 设计 / 娱乐** 分类索引；物理目录统一保持标准的 `skills/<skill-name>/SKILL.md` 扁平结构，方便各类 Agent 与安装器直接发现。
+个人维护的 AI Agent Skills 合集，按 **工具 / 设计 / 自动化脚本（助理型 AI 专用）** 分类索引；物理目录统一保持标准的 `skills/<skill-name>/SKILL.md` 扁平结构，方便各类 Agent 与安装器直接发现。
 
 ## 分类总览
 
@@ -8,8 +8,8 @@
 |---|---|---|---|
 | **工具** | [`win-ui-snap`](skills/win-ui-snap/SKILL.md) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | 仅 Windows |
 | **设计** | [`design-craft`](skills/design-craft/SKILL.md) | UI 设计三阶段流水线（选型 → 定向 → 精修） | 全平台 |
-| **娱乐** | [`bilibili-video`](skills/bilibili-video/SKILL.md) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P） | Windows / Linux / macOS |
-| **娱乐** | [`steam-price-watcher`](skills/steam-price-watcher/SKILL.md) | Steam 国区盯价与特惠筛选（纯标准库、零依赖） | Windows / Linux / macOS |
+| **自动化脚本（助理型 AI 专用）** | [`bilibili-video`](skills/bilibili-video/SKILL.md) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P） | Windows / Linux / macOS |
+| **自动化脚本（助理型 AI 专用）** | [`steam-price-watcher`](skills/steam-price-watcher/SKILL.md) | Steam 国区盯价与特惠筛选（纯标准库、零依赖） | Windows / Linux / macOS |
 
 ## 目录结构
 
@@ -25,13 +25,13 @@
     │   ├── ui-ux-pro-max/
     │   ├── frontend-design/
     │   └── de-ai-ui/
-    ├── bilibili-video/          # [娱乐] B站视频获取与四路智能混合抽帧
+    ├── bilibili-video/          # [自动化脚本（助理型 AI 专用）] B站视频获取与四路智能混合抽帧
     │   ├── SKILL.md
     │   └── scripts/
     │       ├── _common.py
     │       ├── bili_auto.py
     │       └── bili.py
-    └── steam-price-watcher/     # [娱乐] Steam 国区盯价与特惠筛选
+    └── steam-price-watcher/     # [自动化脚本（助理型 AI 专用）] Steam 国区盯价与特惠筛选
         ├── SKILL.md
         ├── watchlist.example.json
         └── scripts/
@@ -74,7 +74,7 @@
 
 ---
 
-## 娱乐
+## 自动化脚本（助理型 AI 专用）
 
 ### `bilibili-video` — B站视频获取与关键帧抽帧
 
