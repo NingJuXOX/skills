@@ -6,7 +6,7 @@
 
 ```text
 .
-├── skills/
+└── skills/
 │   ├── bilibili-video/          # B站视频获取与四路智能混合抽帧 Skill（双端通用）
 │   │   ├── SKILL.md
 │   │   └── scripts/
@@ -18,8 +18,6 @@
 │       ├── watchlist.example.json
 │       └── scripts/
 │           └── steam_price_watcher.py
-├── steam_price_watcher.py       # 旧版根目录脚本（保留兼容，新版见 skills/steam-price-watcher/）
-└── watchlist.json
 ```
 
 ---
@@ -62,33 +60,3 @@
   自己的 `watchlist.json` / `state.json` 已被 `.gitignore` 忽略。
 
 详细安装与命令见 [`skills/steam-price-watcher/SKILL.md`](skills/steam-price-watcher/SKILL.md)。
-
----
-
-## 其他保留脚本
-
-### Steam 国区盯价工具（根目录旧版 `steam_price_watcher.py`）
-
-根目录脚本为旧版保留兼容；新版已迁入上面的 `steam-price-watcher` Skill
-（全端通用），后续更新以 Skill 版为准。
-
-纯 Python 3 标准库实现的 Steam 国区游戏价格监控与特惠筛选脚本，零第三方依赖，无需登录 Steam，也无需 API Key。
-
-#### 快速开始
-
-```bash
-# 常规检查：白名单 → 公开愿望单（如开启）→ 国区特惠大盘
-python3 steam_price_watcher.py
-
-# 只扫国区特惠大盘
-python3 steam_price_watcher.py --scan --limit 5 --min-discount 30 --min-positive 80 --max-price 150
-
-# 临时查单款游戏（支持游戏名或 appid，不改配置和状态）
-python3 steam_price_watcher.py --check "赛博朋克 2077"
-python3 steam_price_watcher.py --check 1091500
-
-# 搜索商店查 appid / 直接加进白名单 / 批量导入已拥有游戏
-python3 steam_price_watcher.py --search "黑神话"
-python3 steam_price_watcher.py --add "黑神话" --pick 1 --display-name "黑神话：悟空"
-python3 steam_price_watcher.py --import-owned owned.txt
-```
