@@ -1,6 +1,6 @@
 # Personal AI Agent Skills（个人技能仓库）
 
-个人维护的 AI Agent Skills 合集，按 **工具 / 设计 / 自动化脚本（助理型 AI 专用）** 分类索引；物理目录统一保持标准的 `skills/<skill-name>/SKILL.md` 扁平结构，方便各类 Agent 与安装器直接发现。
+个人维护的 AI Agent Skills 合集，按 **工具 / 设计 / 自动化任务** 分类索引；物理目录统一保持标准的 `skills/<skill-name>/SKILL.md` 扁平结构，方便各类 Agent 与安装器直接发现。
 
 ## 分类总览
 
@@ -8,7 +8,9 @@
 |---|---|---|---|
 | **工具** | [win-ui-snap](#win-ui-snap) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | [skills/win-ui-snap/](skills/win-ui-snap/) |
 | **设计** | [design-craft](#design-craft) | UI 设计三阶段流水线（选型 → 定向 → 精修） | [skills/design-craft/](skills/design-craft/) |
-| **自动化脚本（助理型 AI 专用）** | [bilibili-video](#bilibili-video)<br>[steam-price-watcher](#steam-price-watcher)<br>[github-release-watcher](#github-release-watcher) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P）<br>Steam 国区盯价与特惠筛选（纯标准库、零依赖）<br>GitHub 项目 Release 更新盯梢（纯标准库、零依赖） | [skills/bilibili-video/](skills/bilibili-video/)<br>[skills/steam-price-watcher/](skills/steam-price-watcher/)<br>[skills/github-release-watcher/](skills/github-release-watcher/) |
+| **自动化任务** | [bilibili-video](#bilibili-video) | B站视频总结（抓字幕、弹幕并抽帧，按时间线总结） | [skills/bilibili-video/](skills/bilibili-video/) |
+|  | [steam-price-watcher](#steam-price-watcher) | Steam 国区盯价与特惠筛选（纯标准库、零依赖） | [skills/steam-price-watcher/](skills/steam-price-watcher/) |
+|  | [github-release-watcher](#github-release-watcher) | GitHub 项目 Release 更新盯梢（纯标准库、零依赖） | [skills/github-release-watcher/](skills/github-release-watcher/) |
 
 ## 目录结构
 
@@ -24,18 +26,18 @@
     │   ├── ui-ux-pro-max/
     │   ├── frontend-design/
     │   └── de-ai-ui/
-    ├── bilibili-video/          # [自动化脚本（助理型 AI 专用）] B站视频获取与四路智能混合抽帧
+    ├── bilibili-video/          # [自动化任务] B站视频总结（字幕/弹幕/抽帧）
     │   ├── SKILL.md
     │   └── scripts/
     │       ├── _common.py
     │       ├── bili_auto.py
     │       └── bili.py
-    ├── steam-price-watcher/     # [自动化脚本（助理型 AI 专用）] Steam 国区盯价与特惠筛选
+    ├── steam-price-watcher/     # [自动化任务] Steam 国区盯价与特惠筛选
     │   ├── SKILL.md
     │   ├── watchlist.example.json
     │   └── scripts/
     │       └── steam_price_watcher.py
-    └── github-release-watcher/  # [自动化脚本（助理型 AI 专用）] GitHub 项目 Release 更新盯梢
+    └── github-release-watcher/  # [自动化任务] GitHub 项目 Release 更新盯梢
         ├── SKILL.md
         ├── repos.example.json
         └── scripts/
@@ -82,7 +84,7 @@
 
 ---
 
-## 自动化脚本（助理型 AI 专用）
+## 自动化任务
 
 <a id="bilibili-video"></a>
 
