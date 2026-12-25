@@ -6,9 +6,9 @@
 
 | 分类 | Skill | 简介 | 文件地址 |
 |---|---|---|---|
-| **工具** | [win-ui-snap](#win-ui-snap) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | [skills/win-ui-snap/SKILL.md](skills/win-ui-snap/SKILL.md) |
-| **设计** | [design-craft](#design-craft) | UI 设计三阶段流水线（选型 → 定向 → 精修） | [skills/design-craft/SKILL.md](skills/design-craft/SKILL.md) |
-| **自动化脚本（助理型 AI 专用）** | [bilibili-video](#bilibili-video)<br>[steam-price-watcher](#steam-price-watcher)<br>[github-release-watcher](#github-release-watcher) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P）<br>Steam 国区盯价与特惠筛选（纯标准库、零依赖）<br>GitHub 项目 Release 更新盯梢（纯标准库、零依赖） | [skills/bilibili-video/SKILL.md](skills/bilibili-video/SKILL.md)<br>[skills/steam-price-watcher/SKILL.md](skills/steam-price-watcher/SKILL.md)<br>[skills/github-release-watcher/SKILL.md](skills/github-release-watcher/SKILL.md) |
+| **工具** | [win-ui-snap](#win-ui-snap) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | [skills/win-ui-snap/](skills/win-ui-snap/) |
+| **设计** | [design-craft](#design-craft) | UI 设计三阶段流水线（选型 → 定向 → 精修） | [skills/design-craft/](skills/design-craft/) |
+| **自动化脚本（助理型 AI 专用）** | [bilibili-video](#bilibili-video)<br>[steam-price-watcher](#steam-price-watcher)<br>[github-release-watcher](#github-release-watcher) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P）<br>Steam 国区盯价与特惠筛选（纯标准库、零依赖）<br>GitHub 项目 Release 更新盯梢（纯标准库、零依赖） | [skills/bilibili-video/](skills/bilibili-video/)<br>[skills/steam-price-watcher/](skills/steam-price-watcher/)<br>[skills/github-release-watcher/](skills/github-release-watcher/) |
 
 ## 目录结构
 
@@ -50,7 +50,7 @@
 
 ### `win-ui-snap` — Windows 桌面 UI 无打扰离屏截屏自检（仅支持 Windows）
 
-路径：[`skills/win-ui-snap/`](skills/win-ui-snap/SKILL.md)
+路径：[`skills/win-ui-snap/`](skills/win-ui-snap/)
 
 开发 Windows 桌面应用（Rust/Direct2D、WPF、WinUI、Qt、Electron、WinForms 等）时，让 AI 在不打扰用户当前桌面的前提下自动完成「启动 → 离屏截屏 → 读图视觉验收」闭环。**仅支持 Windows**（Linux 建议改用 `Xvfb` 虚拟帧缓冲方案，macOS 建议改用 `screencapture -l <windowID>` 且需授予「屏幕录制」权限）。
 
@@ -68,7 +68,7 @@
 
 ### `design-craft` — UI 设计三阶段流水线
 
-路径：[`skills/design-craft/`](skills/design-craft/SKILL.md)
+路径：[`skills/design-craft/`](skills/design-craft/)
 
 把三个开源设计技能合成一条流水线：选型（设计数据库检索风格/配色/字体）→
 定向（审美方向与布局决定）→ 精修（去 AI 味四步：8px 网格、中性灰阶+单主色、
@@ -88,7 +88,7 @@
 
 ### `bilibili-video` — B站视频获取与关键帧抽帧
 
-路径：[`skills/bilibili-video/`](skills/bilibili-video/SKILL.md)
+路径：[`skills/bilibili-video/`](skills/bilibili-video/)
 
 让 AI 在总结/拆解 B 站视频时先获取真实素材（元数据、弹幕、无登录 CC/AI 字幕、关键帧拼图），禁止只靠标题和热评脑补。
 
@@ -107,7 +107,7 @@
 
 ### `steam-price-watcher` — Steam 国区盯价与特惠筛选
 
-路径：[`skills/steam-price-watcher/`](skills/steam-price-watcher/SKILL.md)
+路径：[`skills/steam-price-watcher/`](skills/steam-price-watcher/)
 
 让 AI 查 Steam 价格时先跑脚本拿国区实时价（关注名单新打折、公开愿望单、
 特惠大盘全量候选），筛选和买/等结论在看完全量、算过捆绑包补完价之后，
@@ -129,7 +129,7 @@
 
 ### `github-release-watcher` — GitHub 项目更新盯梢
 
-路径：[`skills/github-release-watcher/`](skills/github-release-watcher/SKILL.md)
+路径：[`skills/github-release-watcher/`](skills/github-release-watcher/)
 
 让 AI 查 GitHub 项目版本时先跑脚本直连 GitHub API（正式 Release 优先，
 无 Release 回退 tag、再回退最新 commit），禁止凭记忆或搜索摘要报版本号。
