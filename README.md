@@ -4,13 +4,11 @@
 
 ## 分类总览
 
-| 分类 | Skill | 简介 | 平台支持 |
+| 分类 | Skill | 简介 | 文件地址 |
 |---|---|---|---|
-| **工具** | [`win-ui-snap`](skills/win-ui-snap/SKILL.md) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | 仅 Windows |
-| **设计** | [`design-craft`](skills/design-craft/SKILL.md) | UI 设计三阶段流水线（选型 → 定向 → 精修） | 全平台 |
-| **自动化脚本（助理型 AI 专用）** | [`bilibili-video`](skills/bilibili-video/SKILL.md) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P） | Windows / Linux / macOS |
-| **自动化脚本（助理型 AI 专用）** | [`steam-price-watcher`](skills/steam-price-watcher/SKILL.md) | Steam 国区盯价与特惠筛选（纯标准库、零依赖） | Windows / Linux / macOS |
-| **自动化脚本（助理型 AI 专用）** | [`github-release-watcher`](skills/github-release-watcher/SKILL.md) | GitHub 项目 Release 更新盯梢（纯标准库、零依赖） | Windows / Linux / macOS |
+| **工具** | [win-ui-snap](#win-ui-snap) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | [skills/win-ui-snap/SKILL.md](skills/win-ui-snap/SKILL.md) |
+| **设计** | [design-craft](#design-craft) | UI 设计三阶段流水线（选型 → 定向 → 精修） | [skills/design-craft/SKILL.md](skills/design-craft/SKILL.md) |
+| **自动化脚本（助理型 AI 专用）** | [bilibili-video](#bilibili-video)<br>[steam-price-watcher](#steam-price-watcher)<br>[github-release-watcher](#github-release-watcher) | B站视频获取与四路智能混合抽帧（支持 BV/av/b23.tv/多 P）<br>Steam 国区盯价与特惠筛选（纯标准库、零依赖）<br>GitHub 项目 Release 更新盯梢（纯标准库、零依赖） | [skills/bilibili-video/SKILL.md](skills/bilibili-video/SKILL.md)<br>[skills/steam-price-watcher/SKILL.md](skills/steam-price-watcher/SKILL.md)<br>[skills/github-release-watcher/SKILL.md](skills/github-release-watcher/SKILL.md) |
 
 ## 目录结构
 
@@ -48,6 +46,8 @@
 
 ## 工具
 
+<a id="win-ui-snap"></a>
+
 ### `win-ui-snap` — Windows 桌面 UI 无打扰离屏截屏自检（仅支持 Windows）
 
 路径：[`skills/win-ui-snap/`](skills/win-ui-snap/SKILL.md)
@@ -63,6 +63,8 @@
 ---
 
 ## 设计
+
+<a id="design-craft"></a>
 
 ### `design-craft` — UI 设计三阶段流水线
 
@@ -82,6 +84,8 @@
 
 ## 自动化脚本（助理型 AI 专用）
 
+<a id="bilibili-video"></a>
+
 ### `bilibili-video` — B站视频获取与关键帧抽帧
 
 路径：[`skills/bilibili-video/`](skills/bilibili-video/SKILL.md)
@@ -98,6 +102,8 @@
 - **支持重点区间二次精抽**：`--start` / `--end` 可对指定段落加密补抽。
 
 详细安装与命令见 [`skills/bilibili-video/SKILL.md`](skills/bilibili-video/SKILL.md)。
+
+<a id="steam-price-watcher"></a>
 
 ### `steam-price-watcher` — Steam 国区盯价与特惠筛选
 
@@ -118,6 +124,8 @@
   自己的 `watchlist.json` / `state.json` 已被 `.gitignore` 忽略。
 
 详细安装与命令见 [`skills/steam-price-watcher/SKILL.md`](skills/steam-price-watcher/SKILL.md)。
+
+<a id="github-release-watcher"></a>
 
 ### `github-release-watcher` — GitHub 项目更新盯梢
 
