@@ -43,10 +43,22 @@ Add-Type -AssemblyName System.Drawing
 if (-not ('WinUiSnapNative' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
 
 public static class WinUiSnapNative {
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    public delegate void WinEventDelegate(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime
+    );
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT {
@@ -54,6 +66,22 @@ public static class WinUiSnapNative {
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSG {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public POINT pt;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -86,6 +114,7 @@ public static class WinUiSnapNative {
         public uint dwThreadId;
     }
 
+    public const uint CREATE_SUSPENDED     = 0x00000004;
     public const uint STARTF_USESHOWWINDOW = 0x00000001;
     public const uint STARTF_USEPOSITION   = 0x00000004;
     public const short SW_SHOWNOACTIVATE   = 4;
@@ -95,10 +124,15 @@ public static class WinUiSnapNative {
     public const uint SWP_NOACTIVATE     = 0x0010;
     public const uint SWP_FRAMECHANGED   = 0x0020;
     public const uint SWP_NOOWNERZORDER  = 0x0200;
+    public const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
+    public const int GWL_STYLE           = -16;
     public const int GWL_EXSTYLE         = -20;
+    public const int WS_CHILD            = 0x40000000;
     public const int WS_EX_TOOLWINDOW    = 0x00000080;
+    public const int WS_EX_LAYERED       = 0x00080000;
     public const int WS_EX_NOACTIVATE    = 0x08000000;
+    public const uint LWA_ALPHA          = 0x00000002;
 
     public const uint LSFW_LOCK          = 1;
     public const uint LSFW_UNLOCK        = 2;
@@ -107,6 +141,19 @@ public static class WinUiSnapNative {
     public const int SM_YVIRTUALSCREEN  = 77;
     public const int SM_CXVIRTUALSCREEN = 78;
     public const int SM_CYVIRTUALSCREEN = 79;
+
+    public const uint DWMWA_TRANSITIONS_FORCEDISABLED = 3;
+
+    public const uint EVENT_SYSTEM_FOREGROUND     = 0x0003;
+    public const uint EVENT_OBJECT_CREATE         = 0x8000;
+    public const uint EVENT_OBJECT_SHOW           = 0x8002;
+    public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+    public const uint WINEVENT_OUTOFCONTEXT       = 0x0000;
+    public const uint WINEVENT_SKIPOWNPROCESS     = 0x0002;
+    public const int OBJID_WINDOW                 = 0;
+    public const int CHILDID_SELF                 = 0;
+    public const uint WM_QUIT                     = 0x0012;
+    public const uint PM_NOREMOVE                 = 0x0000;
 
     [DllImport("user32.dll")]
     public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -130,6 +177,15 @@ public static class WinUiSnapNative {
     public static extern int SetWindowLongW(IntPtr hWnd, int nIndex, int dwNewLong);
 
     [DllImport("user32.dll")]
+    public static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassNameW(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
     [DllImport("user32.dll")]
@@ -147,6 +203,35 @@ public static class WinUiSnapNative {
     [DllImport("user32.dll")]
     public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
 
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        IntPtr hmodWinEventProc,
+        WinEventDelegate lpfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags
+    );
+
+    [DllImport("user32.dll")]
+    public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+
+    [DllImport("user32.dll")]
+    public static extern int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+    [DllImport("user32.dll")]
+    public static extern bool PeekMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
+
+    [DllImport("user32.dll")]
+    public static extern bool PostThreadMessageW(uint idThread, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, uint dwAttribute, ref int pvAttribute, int cbAttribute);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern bool CreateProcessW(
         string lpApplicationName,
@@ -162,9 +247,329 @@ public static class WinUiSnapNative {
     );
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern uint ResumeThread(IntPtr hThread);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CloseHandle(IntPtr hObject);
 
-    public static uint StartProcess(string exePath, string commandLine, string workDir, bool offScreen, int offX, int offY) {
+    public sealed class OffScreenGuard : IDisposable {
+        private readonly uint _targetPid;
+        private readonly int _offX;
+        private readonly int _offY;
+        private readonly int _vLeft;
+        private readonly int _vTop;
+        private readonly int _vRight;
+        private readonly int _vBottom;
+        private readonly IntPtr _prevFg;
+        private readonly bool _applyStyles;
+        private readonly ManualResetEventSlim _ready = new ManualResetEventSlim(false);
+        private readonly ManualResetEventSlim _windowShown = new ManualResetEventSlim(false);
+        private readonly object _lock = new object();
+        private readonly HashSet<IntPtr> _styledHwnds = new HashSet<IntPtr>();
+        private readonly HashSet<IntPtr> _cloakedHwnds = new HashSet<IntPtr>();
+        private readonly Dictionary<IntPtr, int> _lastPinTick = new Dictionary<IntPtr, int>();
+        private readonly Dictionary<IntPtr, int> _pinBurst = new Dictionary<IntPtr, int>();
+        private WinEventDelegate _callback;
+        private Thread _thread;
+        private uint _threadId;
+        private bool _disposed;
+
+        public OffScreenGuard(uint targetPid, int offX, int offY, int vLeft, int vTop, int vRight, int vBottom, IntPtr prevFg, bool applyStyles) {
+            _targetPid = targetPid;
+            _offX = offX;
+            _offY = offY;
+            _vLeft = vLeft;
+            _vTop = vTop;
+            _vRight = vRight;
+            _vBottom = vBottom;
+            _prevFg = prevFg;
+            _applyStyles = applyStyles;
+        }
+
+        public void Start() {
+            _thread = new Thread(RunMessageLoop);
+            _thread.IsBackground = true;
+            _thread.Name = "WinUiSnapOffScreenGuard";
+            _thread.Start();
+            _ready.Wait(1500);
+        }
+
+        public bool WaitForVisibleSignal(int timeoutMs) {
+            bool hit = _windowShown.Wait(timeoutMs);
+            if (hit) {
+                _windowShown.Reset();
+            }
+            return hit;
+        }
+
+        private void ApplyAlphaCloak(IntPtr hwnd) {
+            int exStyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            lock (_lock) {
+                if (_cloakedHwnds.Contains(hwnd)) {
+                    return;
+                }
+                // Never override windows that already manage their own WS_EX_LAYERED / UpdateLayeredWindow state.
+                if ((exStyle & WS_EX_LAYERED) != 0) {
+                    return;
+                }
+                int newStyle = exStyle | WS_EX_LAYERED;
+                SetWindowLongW(hwnd, GWL_EXSTYLE, newStyle);
+                if (SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA)) {
+                    _cloakedHwnds.Add(hwnd);
+                } else {
+                    SetWindowLongW(hwnd, GWL_EXSTYLE, exStyle);
+                }
+            }
+        }
+
+        public void RemoveAlphaCloak(IntPtr hwnd) {
+            bool wasCloaked = false;
+            lock (_lock) {
+                wasCloaked = _cloakedHwnds.Remove(hwnd);
+            }
+            if (!wasCloaked || !IsWindow(hwnd)) {
+                return;
+            }
+            SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+            int exStyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            if ((exStyle & WS_EX_LAYERED) != 0) {
+                SetWindowLongW(hwnd, GWL_EXSTYLE, exStyle & ~WS_EX_LAYERED);
+            }
+        }
+
+        public void EnsureReadyForCapture(IntPtr hwnd) {
+            PinWindow(hwnd, true, false);
+            RECT r;
+            if (GetWindowRect(hwnd, out r)) {
+                bool offScreen = (r.Right <= _vLeft) || (r.Left >= _vRight) || (r.Bottom <= _vTop) || (r.Top >= _vBottom);
+                if (offScreen) {
+                    RemoveAlphaCloak(hwnd);
+                }
+            } else {
+                RemoveAlphaCloak(hwnd);
+            }
+        }
+
+        public void PinWindow(IntPtr hwnd, bool force) {
+            PinWindow(hwnd, force, false);
+        }
+
+        public void PinWindow(IntPtr hwnd, bool force, bool asyncMove) {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) {
+                return;
+            }
+            uint pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            if (pid != _targetPid) {
+                return;
+            }
+            int style = GetWindowLongW(hwnd, GWL_STYLE);
+            if ((style & WS_CHILD) != 0) {
+                return;
+            }
+            if (IsIgnoredSystemClass(hwnd)) {
+                return;
+            }
+
+            RECT r;
+            if (!GetWindowRect(hwnd, out r)) {
+                return;
+            }
+            bool vis = IsWindowVisible(hwnd);
+            int w = r.Right - r.Left;
+            int h = r.Bottom - r.Top;
+            if (!force && !vis && (w <= 32 || h <= 32)) {
+                return;
+            }
+            if (force && !vis && (w <= 32 || h <= 32)) {
+                return;
+            }
+
+            bool offScreen = (r.Right <= _vLeft) || (r.Left >= _vRight) || (r.Bottom <= _vTop) || (r.Top >= _vBottom);
+
+            // Guard against CPU spin if an app clamps WM_WINDOWPOSCHANGING back on-screen.
+            if (!force && offScreen) {
+                // Already off-screen and not forced: only ensure one-time DWM/exStyle setup below if never styled.
+                bool alreadyStyled;
+                lock (_lock) {
+                    alreadyStyled = _styledHwnds.Contains(hwnd);
+                }
+                if (alreadyStyled) {
+                    return;
+                }
+            } else if (!force) {
+                lock (_lock) {
+                    int now = Environment.TickCount;
+                    int lastTick;
+                    int burst = 0;
+                    if (_lastPinTick.TryGetValue(hwnd, out lastTick) && unchecked(now - lastTick) < 250) {
+                        _pinBurst.TryGetValue(hwnd, out burst);
+                        burst++;
+                        if (burst > 12 && unchecked(now - lastTick) < 40) {
+                            return;
+                        }
+                    } else {
+                        burst = 1;
+                    }
+                    _lastPinTick[hwnd] = now;
+                    _pinBurst[hwnd] = burst;
+                }
+            }
+
+            // 1. Issue non-blocking off-screen move FIRST (0ms) before any synchronous SetWindowLongW call.
+            uint moveFlags = SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+            if (asyncMove) {
+                moveFlags |= SWP_ASYNCWINDOWPOS;
+            }
+            if (force || !offScreen) {
+                SetWindowPos(hwnd, HWND_BOTTOM, _offX, _offY, 0, 0, moveFlags);
+            }
+
+            // 2. Apply one-time DWM transition disable (0-2ms) and combine exStyle bits into a single SetWindowLongW.
+            bool firstStyle = false;
+            lock (_lock) {
+                firstStyle = _styledHwnds.Add(hwnd);
+            }
+            if (firstStyle) {
+                int disableTransitions = 1;
+                DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref disableTransitions, 4);
+                int exStyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
+                int newStyle = exStyle;
+                if (_applyStyles) {
+                    newStyle |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+                }
+                bool needCloak = !offScreen && ((exStyle & WS_EX_LAYERED) == 0);
+                if (needCloak) {
+                    newStyle |= WS_EX_LAYERED;
+                }
+                if (newStyle != exStyle) {
+                    SetWindowLongW(hwnd, GWL_EXSTYLE, newStyle);
+                    if (needCloak) {
+                        if (SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA)) {
+                            lock (_lock) {
+                                _cloakedHwnds.Add(hwnd);
+                            }
+                        } else {
+                            int fallback = _applyStyles ? (exStyle | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) : exStyle;
+                            SetWindowLongW(hwnd, GWL_EXSTYLE, fallback);
+                        }
+                    }
+                    SetWindowPos(hwnd, HWND_BOTTOM, _offX, _offY, 0, 0, moveFlags | SWP_FRAMECHANGED);
+                }
+            } else if (!offScreen) {
+                ApplyAlphaCloak(hwnd);
+            }
+        }
+
+        private static bool IsIgnoredSystemClass(IntPtr hwnd) {
+            StringBuilder sb = new StringBuilder(64);
+            int len = GetClassNameW(hwnd, sb, sb.Capacity);
+            if (len <= 0) {
+                return false;
+            }
+            string cls = sb.ToString();
+            return string.Equals(cls, "IME", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "MSCTFIME UI", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "OleMainThreadWndClass", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "CicMarshalWndClass", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "SystemUserAdapterWindowClass", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void OnWinEvent(
+            IntPtr hWinEventHook,
+            uint eventType,
+            IntPtr hwnd,
+            int idObject,
+            int idChild,
+            uint dwEventThread,
+            uint dwmsEventTime
+        ) {
+            if (eventType == EVENT_SYSTEM_FOREGROUND) {
+                if (_prevFg != IntPtr.Zero && hwnd != IntPtr.Zero && hwnd != _prevFg) {
+                    uint fgPid;
+                    GetWindowThreadProcessId(hwnd, out fgPid);
+                    if (fgPid == _targetPid) {
+                        PinWindow(hwnd, false, true);
+                        SetForegroundWindow(_prevFg);
+                    }
+                }
+                return;
+            }
+
+            if (idObject != OBJID_WINDOW || idChild != CHILDID_SELF || hwnd == IntPtr.Zero) {
+                return;
+            }
+
+            if (eventType == EVENT_OBJECT_CREATE || eventType == EVENT_OBJECT_SHOW || eventType == EVENT_OBJECT_LOCATIONCHANGE) {
+                PinWindow(hwnd, eventType == EVENT_OBJECT_CREATE, true);
+                if (eventType == EVENT_OBJECT_SHOW || eventType == EVENT_OBJECT_LOCATIONCHANGE) {
+                    if (IsWindowVisible(hwnd)) {
+                        RECT r;
+                        if (GetWindowRect(hwnd, out r) && (r.Right - r.Left) > 32 && (r.Bottom - r.Top) > 32) {
+                            _windowShown.Set();
+                        }
+                    }
+                }
+            }
+        }
+
+        private void RunMessageLoop() {
+            SetProcessDpiAwarenessContext(new IntPtr(-4));
+            _threadId = GetCurrentThreadId();
+            MSG initMsg;
+            PeekMessageW(out initMsg, IntPtr.Zero, 0, 0, PM_NOREMOVE);
+
+            _callback = new WinEventDelegate(OnWinEvent);
+            uint flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+            List<IntPtr> hooks = new List<IntPtr>();
+            try {
+                IntPtr h1 = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_CREATE, IntPtr.Zero, _callback, _targetPid, 0, flags);
+                if (h1 != IntPtr.Zero) hooks.Add(h1);
+                IntPtr h2 = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, IntPtr.Zero, _callback, _targetPid, 0, flags);
+                if (h2 != IntPtr.Zero) hooks.Add(h2);
+                IntPtr h3 = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, _callback, _targetPid, 0, flags);
+                if (h3 != IntPtr.Zero) hooks.Add(h3);
+                IntPtr h4 = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _callback, _targetPid, 0, flags);
+                if (h4 != IntPtr.Zero) hooks.Add(h4);
+
+                _ready.Set();
+
+                MSG msg;
+                while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) {
+                    // WinEvent callbacks execute inside GetMessageW dispatch.
+                }
+            } finally {
+                for (int i = 0; i < hooks.Count; i++) {
+                    UnhookWinEvent(hooks[i]);
+                }
+                _ready.Set();
+            }
+        }
+
+        public void Dispose() {
+            if (_disposed) {
+                return;
+            }
+            _disposed = true;
+            if (_threadId != 0) {
+                PostThreadMessageW(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+            }
+            if (_thread != null && _thread.IsAlive) {
+                _thread.Join(2000);
+            }
+            List<IntPtr> remaining;
+            lock (_lock) {
+                remaining = new List<IntPtr>(_cloakedHwnds);
+            }
+            for (int i = 0; i < remaining.Count; i++) {
+                RemoveAlphaCloak(remaining[i]);
+            }
+            _ready.Dispose();
+            _windowShown.Dispose();
+        }
+    }
+
+    public static PROCESS_INFORMATION StartProcess(string exePath, string commandLine, string workDir, bool offScreen, int offX, int offY, bool suspended) {
         STARTUPINFO si = new STARTUPINFO();
         si.cb = (uint)Marshal.SizeOf(typeof(STARTUPINFO));
         if (offScreen) {
@@ -173,6 +578,7 @@ public static class WinUiSnapNative {
             si.dwY = offY;
             si.wShowWindow = SW_SHOWNOACTIVATE;
         }
+        uint creationFlags = suspended ? CREATE_SUSPENDED : 0;
         PROCESS_INFORMATION pi;
         bool ok = CreateProcessW(
             exePath,
@@ -180,7 +586,7 @@ public static class WinUiSnapNative {
             IntPtr.Zero,
             IntPtr.Zero,
             false,
-            0,
+            creationFlags,
             IntPtr.Zero,
             workDir,
             ref si,
@@ -190,9 +596,22 @@ public static class WinUiSnapNative {
             int err = Marshal.GetLastWin32Error();
             throw new System.ComponentModel.Win32Exception(err, "CreateProcessW failed (Win32 error " + err + ")");
         }
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-        return pi.dwProcessId;
+        return pi;
+    }
+
+    public static void ResumeAndClose(PROCESS_INFORMATION pi) {
+        try {
+            if (pi.hThread != IntPtr.Zero) {
+                ResumeThread(pi.hThread);
+            }
+        } finally {
+            if (pi.hThread != IntPtr.Zero) {
+                CloseHandle(pi.hThread);
+            }
+            if (pi.hProcess != IntPtr.Zero) {
+                CloseHandle(pi.hProcess);
+            }
+        }
     }
 
     public static IntPtr FindLargestVisibleWindow(uint targetPid, out int width, out int height) {
@@ -266,39 +685,55 @@ if ($outDir -and -not (Test-Path -LiteralPath $outDir)) {
 }
 
 $offScreenMode = (-not $OnScreen.IsPresent) -and ($ProcessId -le 0)
-$vLeft  = [WinUiSnapNative]::GetSystemMetrics([WinUiSnapNative]::SM_XVIRTUALSCREEN)
-$vWidth = [WinUiSnapNative]::GetSystemMetrics([WinUiSnapNative]::SM_CXVIRTUALSCREEN)
-$vTop   = [WinUiSnapNative]::GetSystemMetrics([WinUiSnapNative]::SM_YVIRTUALSCREEN)
-$offX   = $vLeft + $vWidth + 1600
-$offY   = $vTop
+$vLeft   = [WinUiSnapNative]::GetSystemMetrics([WinUiSnapNative]::SM_XVIRTUALSCREEN)
+$vWidth  = [WinUiSnapNative]::GetSystemMetrics([WinUiSnapNative]::SM_CXVIRTUALSCREEN)
+$vTop    = [WinUiSnapNative]::GetSystemMetrics([WinUiSnapNative]::SM_YVIRTUALSCREEN)
+$vHeight = [WinUiSnapNative]::GetSystemMetrics([WinUiSnapNative]::SM_CYVIRTUALSCREEN)
+$vRight  = $vLeft + $vWidth
+$vBottom = $vTop + $vHeight
+$offX    = $vRight + 1600
+$offY    = $vTop
 
 $prevFg = [WinUiSnapNative]::GetForegroundWindow()
 $fgLocked = $false
 $spawned = $false
 $proc = $null
+$guard = $null
 $targetPid = [uint32]$ProcessId
 
-if ($offScreenMode) {
-    # 锁定前台焦点切换（不影响用户主动点击/Alt+Tab，finally 块保证解锁）
-    $fgLocked = [WinUiSnapNative]::LockSetForegroundWindow([WinUiSnapNative]::LSFW_LOCK)
-}
-
-if ($ProcessId -le 0) {
-    $exeFull = (Resolve-Path -LiteralPath $Exe).Path
-    $workDir = Split-Path -Parent $exeFull
-    $cmdParts = @((Quote-WinArg $exeFull))
-    foreach ($a in $Arguments) {
-        $cmdParts += (Quote-WinArg $a)
-    }
-    $cmdLine = $cmdParts -join ' '
-    $targetPid = [WinUiSnapNative]::StartProcess($exeFull, $cmdLine, $workDir, $offScreenMode, $offX, $offY)
-    $proc = [System.Diagnostics.Process]::GetProcessById([int]$targetPid)
-    $spawned = $true
-} else {
-    $proc = [System.Diagnostics.Process]::GetProcessById($ProcessId)
-}
-
 try {
+    if ($offScreenMode) {
+        # 锁定前台焦点切换（不影响用户主动点击/Alt+Tab，finally 块保证解锁）
+        $fgLocked = [WinUiSnapNative]::LockSetForegroundWindow([WinUiSnapNative]::LSFW_LOCK)
+    }
+
+    if ($ProcessId -le 0) {
+        $exeFull = (Resolve-Path -LiteralPath $Exe).Path
+        $workDir = Split-Path -Parent $exeFull
+        $cmdParts = @((Quote-WinArg $exeFull))
+        foreach ($a in $Arguments) {
+            $cmdParts += (Quote-WinArg $a)
+        }
+        $cmdLine = $cmdParts -join ' '
+        $pi = [WinUiSnapNative]::StartProcess($exeFull, $cmdLine, $workDir, $offScreenMode, $offX, $offY, $offScreenMode)
+        $targetPid = $pi.dwProcessId
+        $spawned = $true
+        try {
+            $proc = [System.Diagnostics.Process]::GetProcessById([int]$targetPid)
+            if ($offScreenMode) {
+                # 挂起态安装目标 PID 专属 WinEvent 钩子后再恢复主线程，消除窗口创建/显示前的轮询竞态
+                $guard = New-Object WinUiSnapNative+OffScreenGuard(
+                    $targetPid, $offX, $offY, $vLeft, $vTop, $vRight, $vBottom, $prevFg, (-not $KeepOpen)
+                )
+                $guard.Start()
+            }
+        } finally {
+            [WinUiSnapNative]::ResumeAndClose($pi)
+        }
+    } else {
+        $proc = [System.Diagnostics.Process]::GetProcessById($ProcessId)
+    }
+
     $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
     $hwnd = [IntPtr]::Zero
     $w = 0
@@ -312,7 +747,11 @@ try {
         if ($hwnd -ne [IntPtr]::Zero) {
             break
         }
-        Start-Sleep -Milliseconds 20
+        if ($null -ne $guard) {
+            [void]$guard.WaitForVisibleSignal(25)
+        } else {
+            Start-Sleep -Milliseconds 20
+        }
     }
 
     if ($hwnd -eq [IntPtr]::Zero) {
@@ -320,15 +759,9 @@ try {
     }
 
     if ($offScreenMode) {
-        # 仅在截完即关的离屏模式下附加 WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW，防任务栏闪烁与二次抢焦点
-        if (-not $KeepOpen) {
-            $exStyle = [WinUiSnapNative]::GetWindowLongW($hwnd, [WinUiSnapNative]::GWL_EXSTYLE)
-            $newStyle = $exStyle -bor [WinUiSnapNative]::WS_EX_NOACTIVATE -bor [WinUiSnapNative]::WS_EX_TOOLWINDOW
-            [void][WinUiSnapNative]::SetWindowLongW($hwnd, [WinUiSnapNative]::GWL_EXSTYLE, $newStyle)
+        if ($null -ne $guard) {
+            $guard.PinWindow($hwnd, $true)
         }
-        # Pin off-screen immediately in case the app centered itself on startup, and restore user focus.
-        $flags = [WinUiSnapNative]::SWP_NOSIZE -bor [WinUiSnapNative]::SWP_NOACTIVATE -bor [WinUiSnapNative]::SWP_NOOWNERZORDER -bor [WinUiSnapNative]::SWP_FRAMECHANGED
-        [void][WinUiSnapNative]::SetWindowPos($hwnd, [WinUiSnapNative]::HWND_BOTTOM, $offX, $offY, 0, 0, $flags)
         if ($prevFg -ne [IntPtr]::Zero -and [WinUiSnapNative]::GetForegroundWindow() -eq $hwnd) {
             [void][WinUiSnapNative]::SetForegroundWindow($prevFg)
         }
@@ -337,8 +770,13 @@ try {
     if ($WaitMs -gt 0) {
         $waitEnd = [DateTime]::UtcNow.AddMilliseconds($WaitMs)
         while ([DateTime]::UtcNow -lt $waitEnd) {
-            if ($offScreenMode -and $prevFg -ne [IntPtr]::Zero -and [WinUiSnapNative]::GetForegroundWindow() -eq $hwnd) {
-                [void][WinUiSnapNative]::SetForegroundWindow($prevFg)
+            if ($offScreenMode) {
+                if ($null -ne $guard) {
+                    $guard.PinWindow($hwnd, $false)
+                }
+                if ($prevFg -ne [IntPtr]::Zero -and [WinUiSnapNative]::GetForegroundWindow() -eq $hwnd) {
+                    [void][WinUiSnapNative]::SetForegroundWindow($prevFg)
+                }
             }
             Start-Sleep -Milliseconds 50
         }
@@ -350,9 +788,8 @@ try {
         throw 'Window disappeared before capture.'
     }
 
-    if ($offScreenMode) {
-        $flags = [WinUiSnapNative]::SWP_NOSIZE -bor [WinUiSnapNative]::SWP_NOACTIVATE -bor [WinUiSnapNative]::SWP_NOOWNERZORDER
-        [void][WinUiSnapNative]::SetWindowPos($hwnd, [WinUiSnapNative]::HWND_BOTTOM, $offX, $offY, 0, 0, $flags)
+    if ($offScreenMode -and $null -ne $guard) {
+        $guard.EnsureReadyForCapture($hwnd)
     }
 
     $bmp = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -388,6 +825,9 @@ try {
     }
     Write-Output "OK $outFull ${w}x${h} mode=$modeTag blank=$looksBlank"
 } finally {
+    if ($null -ne $guard) {
+        $guard.Dispose()
+    }
     if ($fgLocked) {
         [void][WinUiSnapNative]::LockSetForegroundWindow([WinUiSnapNative]::LSFW_UNLOCK)
     }

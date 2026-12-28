@@ -15,9 +15,10 @@ description: Windows 桌面程序无打扰离屏截屏与 UI 视觉自检。开�
 
 Windows 的 `CreateDesktopW` 隐藏桌面没有交互式 DWM 合成器，现代 Direct2D / WPF / WinUI / Electron 程序在隐藏桌面上常出现初始化失败（`0xC0000142`）或截出黑屏。
 
-本技能的 `scripts/ui-snap.ps1` 采用 **离屏定位（OffScreen）+ 不激活启动（`SW_SHOWNOACTIVATE`）+ 前台焦点保护 + `PrintWindow(PW_RENDERFULLCONTENT)`**：
-- 新进程通过 `CreateProcessW` 直接诞生在虚拟屏幕可视区之外，且不抢占当前前台焦点；
-- 即使程序启动时尝试自行居中，脚本也会在 20ms 轮询内将其重新钉回屏外并归还焦点；
+本技能的 `scripts/ui-snap.ps1` 采用 **挂起启动（`CREATE_SUSPENDED`）+ 目标 PID 专属 `SetWinEventHook` + 离屏定位（OffScreen）+ 临时 Alpha 隐形 + `DWMWA_TRANSITIONS_FORCEDISABLED` + 前台焦点保护 + `PrintWindow(PW_RENDERFULLCONTENT)`**：
+- 新进程以 `CREATE_SUSPENDED` 挂起创建，先装好目标 PID 的 `EVENT_OBJECT_CREATE` / `SHOW` / `LOCATIONCHANGE` / `EVENT_SYSTEM_FOREGROUND` 事件钩子并启动消息泵，再恢复主线程，消除轮询竞态；
+- 收到窗口创建事件时，先以 `SWP_ASYNCWINDOWPOS` 零阻塞推回屏外，再禁用打开过渡动画（`DWMWA_TRANSITIONS_FORCEDISABLED`）并附加 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`；若窗口仍位于可视区且本身不是分层窗口，会临时用 `WS_EX_LAYERED` + `LWA_ALPHA=0` 遮盖过渡帧，待确认离屏后自动恢复原透明度再截屏；
+- 即使程序在首帧布局、`WM_SIZE` 或异步初始化中再次居中，也会被 `EVENT_OBJECT_LOCATIONCHANGE` 全程实时钉回屏外并归还焦点；
 - 运行在正常 DWM 合成会话内，支持 Direct2D / GPU / DWM 硬件加速窗口，以 `PER_MONITOR_AWARE_V2` 截取原生高 DPI 物理像素 PNG；
 - 截屏结束后**仅关闭本次启动的进程**，绝不误杀用户桌面上已打开的同名程序。
 

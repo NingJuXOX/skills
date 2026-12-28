@@ -56,7 +56,7 @@
 
 开发 Windows 桌面应用（Rust/Direct2D、WPF、WinUI、Qt、Electron、WinForms 等）时，让 AI 在不打扰用户当前桌面的前提下自动完成「启动 → 离屏截屏 → 读图视觉验收」闭环。**仅支持 Windows**（Linux 建议改用 `Xvfb` 虚拟帧缓冲方案，macOS 建议改用 `screencapture -l <windowID>` 且需授予「屏幕录制」权限）。
 
-- **离屏无打扰**：默认通过 `CreateProcessW` 将窗口直接定位到虚拟屏幕可视区外并以 `SW_SHOWNOACTIVATE` 启动，捕获后立即钉在屏外，并配合前台焦点锁与 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` 避免干扰当前工作。
+- **离屏无打扰**：默认以 `CREATE_SUSPENDED` 挂起启动，先装好目标 PID 专属 `SetWinEventHook`（`CREATE` / `SHOW` / `LOCATIONCHANGE` / `FOREGROUND`）再恢复主线程；优先用 `SWP_ASYNCWINDOWPOS` 零阻塞推回屏外，配合禁用打开动画（`DWMWA_TRANSITIONS_FORCEDISABLED`）、临时 `WS_EX_LAYERED` + `LWA_ALPHA=0` 遮罩（确认离屏后恢复）、前台焦点锁与 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` 防止居中闪现或抢焦点。
 - **高 DPI + 硬件加速兼容**：`PER_MONITOR_AWARE_V2` 物理像素捕获 + `PrintWindow(PW_RENDERFULLCONTENT)`，支持 Direct2D / DWM 合成帧且内置空白帧自检（极端情况支持 `-OnScreen` 回退）。
 - **零依赖 & 进程安全**：纯 PowerShell 5.1 / 7+ 单文件脚本，支持 `-Exe` 启动截屏（仅关闭本次启动的进程）或 `-ProcessId` 截取已有窗口。
 
