@@ -11,16 +11,14 @@ description: Windows 桌面程序无打扰离屏截屏与 UI 视觉自检。开�
 
 用于在开发 Windows 桌面应用时，让 AI 自动完成「**编译 → 离屏无打扰截屏 → 读图视觉自检 → 修复复测**」闭环，不打断用户当前桌面工作。
 
-## 为什么用离屏模式（而非新建隐藏桌面）
+## 默认离屏模式
 
-Windows 的 `CreateDesktopW` 隐藏桌面没有交互式 DWM 合成器，现代 Direct2D / WPF / WinUI / Electron 程序在隐藏桌面上常出现初始化失败（`0xC0000142`）或截出黑屏。
+运行技能目录内的 `scripts/ui-snap.ps1`。目标程序仍使用当前 Windows 桌面的图形合成环境。独立桌面可能导致部分程序初始化失败，或只截到标题栏和空白内容区。
 
-本技能的 `scripts/ui-snap.ps1` 采用 **挂起启动（`CREATE_SUSPENDED`）+ 目标 PID 专属 `SetWinEventHook` + 离屏定位（OffScreen）+ 临时 Alpha 隐形 + `DWMWA_TRANSITIONS_FORCEDISABLED` + 前台焦点保护 + `PrintWindow(PW_RENDERFULLCONTENT)`**：
-- 新进程以 `CREATE_SUSPENDED` 挂起创建，先装好目标 PID 的 `EVENT_OBJECT_CREATE` / `SHOW` / `LOCATIONCHANGE` / `EVENT_SYSTEM_FOREGROUND` 事件钩子并启动消息泵，再恢复主线程，消除轮询竞态；
-- 收到窗口创建事件时，先以 `SWP_ASYNCWINDOWPOS` 零阻塞推回屏外，再禁用打开过渡动画（`DWMWA_TRANSITIONS_FORCEDISABLED`）并附加 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`；若窗口仍位于可视区且本身不是分层窗口，会临时用 `WS_EX_LAYERED` + `LWA_ALPHA=0` 遮盖过渡帧，待确认离屏后自动恢复原透明度再截屏；
-- 即使程序在首帧布局、`WM_SIZE` 或异步初始化中再次居中，也会被 `EVENT_OBJECT_LOCATIONCHANGE` 全程实时钉回屏外并归还焦点；
-- 运行在正常 DWM 合成会话内，支持 Direct2D / GPU / DWM 硬件加速窗口，以 `PER_MONITOR_AWARE_V2` 截取原生高 DPI 物理像素 PNG；
-- 截屏结束后**仅关闭本次启动的进程**，绝不误杀用户桌面上已打开的同名程序。
+- 新进程挂起启动，通过 `STARTF_USESHOWWINDOW + SW_HIDE` 请求首次显示时隐藏窗口。确认目标 PID 的创建、显示、位置变化和前台事件钩子全部就绪后才恢复主线程。安装失败时终止本次挂起的进程。
+- 若没有可见窗口，选取稳定的、无所有者的隐藏主窗口候选，先确认已移出虚拟屏幕，再以 `SWP_SHOWWINDOW | SWP_NOACTIVATE` 显示。普通窗口在布局、截屏和关闭期间保持 Alpha 为 0，事件钩子持续处理重新居中。已使用分层绘制的窗口自行管理透明度。
+- 使用 `PrintWindow(PW_RENDERFULLCONTENT)` 截取窗口，保留高 DPI 物理像素。默认只关闭本次启动的进程，退出后释放钩子。
+- **适用范围**：主动绕过首次显示设置、自管透明度、另起进程或唤起已有实例的程序仍可能闪窗。已有可见窗口优先用 `-ProcessId`，不会移动或关闭该窗口。仅有托盘图标时请指定应用提供的面板启动参数。多窗口程序需读图确认截到目标界面。
 
 ## 使用方法
 
@@ -39,7 +37,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<技能目录>\scripts\ui-snap.ps
 powershell -NoProfile -ExecutionPolicy Bypass -File "<技能目录>\scripts\ui-snap.ps1" `
   -ProcessId 12345 -Out "<输出png路径>"
 
-# 仅在极少数离屏暂停渲染的框架返回 blank=True 时，才回退屏幕内截屏
+# 仅在允许打扰当前桌面时手动指定屏幕内截屏
 powershell -NoProfile -ExecutionPolicy Bypass -File "<技能目录>\scripts\ui-snap.ps1" `
   -Exe "<exe路径>" -OnScreen -Out "<输出png路径>"
 ```
@@ -54,8 +52,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<技能目录>\scripts\ui-s
 | `-Arguments` | `@()` | 传给目标程序的命令行参数数组 |
 | `-WaitMs` | `900` | 检测到窗口后等待首帧/动画稳定的毫秒数 |
 | `-TimeoutMs` | `10000` | 等待窗口出现的最大超时毫秒数 |
-| `-OnScreen` | 关闭 | 关闭离屏模式，允许窗口在正常屏幕位置显示（仅在 `blank=True` 时回退） |
-| `-KeepOpen` | 关闭 | 截屏后保留本次启动的进程不关闭 |
+| `-OnScreen` | 关闭 | 关闭离屏模式，允许窗口在正常屏幕位置显示，可能闪窗或抢焦点，禁止自动回退 |
+| `-KeepOpen` | 关闭 | 截屏后保留本次启动的进程并恢复临时透明度。窗口可能仍在屏外，也可能自行重新居中 |
 
 成功时 stdout 输出一行摘要：
 `OK <绝对路径> <宽>x<高> mode=<offscreen|onscreen|existing> blank=<False|True>`
@@ -68,7 +66,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<技能目录>\scripts\ui-s
    - 控件对齐、间距、圆角、阴影与层级层次是否一致；
    - 浅色/深色模式下文本与背景对比度是否清晰可读；
    - 标题栏、滚动条、弹窗/浮层边缘是否出现多余黑边或裁剪。
-3. **空白帧降级**：若脚本提示 `blank=True`（极少数框架在屏幕外会暂停渲染），明确告知原因后可改用 `-OnScreen` 重试。
+3. **空白帧检查**：`blank` 仅检测采样点是否同色，`False` 也可能只有标题栏。读图确认内容区，先检查启动参数、窗口和等待时长。勿自动改用 `-OnScreen`，它会让程序在桌面显示。
 4. **卫生与安全**：
    - 严禁通过进程名批量 `Stop-Process` / `taskkill` 杀死用户正在运行的同名软件；
    - 一次性自检截图放到项目临时目录（如 `target/tmp/`）或系统临时目录，验收完及时清理。

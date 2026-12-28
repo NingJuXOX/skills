@@ -4,11 +4,9 @@
     以 DPI 感知方式无打扰截取 Windows 桌面程序顶层窗口 PNG。
 
 .DESCRIPTION
-    默认启用离屏模式（OffScreen）：通过 CreateProcess STARTUPINFO 将新启动的窗口
-    直接定位到虚拟屏幕可视区域之外并禁用激活（SW_SHOWNOACTIVATE），捕获窗口后立即
-    再次钉在屏外并保护/恢复原前台焦点，再用 PrintWindow(PW_RENDERFULLCONTENT) 截取
-    完整 Direct2D/DWM 合成画面，避免遮挡桌面或打断用户当前工作。
-    截屏完成后仅关闭本次启动的进程，绝不误杀其他同名实例。
+    默认通过 STARTUPINFO 请求首次显示时隐藏窗口，安装目标进程的窗口事件钩子，
+    确认主窗口已经移到屏外后再无激活显示。对普通窗口保持完全透明直到关闭。
+    不自动切换到可见桌面截屏。-ProcessId 仅截取已存在的可见窗口。
 
 .EXAMPLE
     powershell -NoProfile -File .\scripts\ui-snap.ps1 -Exe .\app.exe -Out .\snap.png
@@ -117,7 +115,9 @@ public static class WinUiSnapNative {
     public const uint CREATE_SUSPENDED     = 0x00000004;
     public const uint STARTF_USESHOWWINDOW = 0x00000001;
     public const uint STARTF_USEPOSITION   = 0x00000004;
-    public const short SW_SHOWNOACTIVATE   = 4;
+    public const short SW_HIDE             = 0;
+    public const uint SWP_SHOWWINDOW       = 0x0040;
+    public const uint GW_OWNER            = 4;
 
     public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
     public const uint SWP_NOSIZE         = 0x0001;
@@ -179,11 +179,17 @@ public static class WinUiSnapNative {
     [DllImport("user32.dll")]
     public static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
 
+    [DllImport("user32.dll")]
+    public static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint color, out byte alpha, out uint flags);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassNameW(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 
     [DllImport("user32.dll")]
     public static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
 
     [DllImport("user32.dll")]
     public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -247,6 +253,9 @@ public static class WinUiSnapNative {
     );
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool TerminateProcess(IntPtr process, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     public static extern uint ResumeThread(IntPtr hThread);
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -261,7 +270,7 @@ public static class WinUiSnapNative {
         private readonly int _vRight;
         private readonly int _vBottom;
         private readonly IntPtr _prevFg;
-        private readonly bool _applyStyles;
+        private readonly bool _closeAfterCapture;
         private readonly ManualResetEventSlim _ready = new ManualResetEventSlim(false);
         private readonly ManualResetEventSlim _windowShown = new ManualResetEventSlim(false);
         private readonly object _lock = new object();
@@ -273,8 +282,10 @@ public static class WinUiSnapNative {
         private Thread _thread;
         private uint _threadId;
         private bool _disposed;
+        private bool _hooksInstalled;
+        private readonly HashSet<IntPtr> _mainCandidates = new HashSet<IntPtr>();
 
-        public OffScreenGuard(uint targetPid, int offX, int offY, int vLeft, int vTop, int vRight, int vBottom, IntPtr prevFg, bool applyStyles) {
+        public OffScreenGuard(uint targetPid, int offX, int offY, int vLeft, int vTop, int vRight, int vBottom, IntPtr prevFg, bool closeAfterCapture) {
             _targetPid = targetPid;
             _offX = offX;
             _offY = offY;
@@ -283,7 +294,7 @@ public static class WinUiSnapNative {
             _vRight = vRight;
             _vBottom = vBottom;
             _prevFg = prevFg;
-            _applyStyles = applyStyles;
+            _closeAfterCapture = closeAfterCapture;
         }
 
         public void Start() {
@@ -291,7 +302,9 @@ public static class WinUiSnapNative {
             _thread.IsBackground = true;
             _thread.Name = "WinUiSnapOffScreenGuard";
             _thread.Start();
-            _ready.Wait(1500);
+            if (!_ready.Wait(1500) || !_hooksInstalled) {
+                throw new InvalidOperationException("Off-screen hooks unavailable. Launch cancelled.");
+            }
         }
 
         public bool WaitForVisibleSignal(int timeoutMs) {
@@ -322,12 +335,14 @@ public static class WinUiSnapNative {
             }
         }
 
-        public void RemoveAlphaCloak(IntPtr hwnd) {
+        private void RemoveAlphaCloak(IntPtr hwnd) {
             bool wasCloaked = false;
             lock (_lock) {
                 wasCloaked = _cloakedHwnds.Remove(hwnd);
             }
-            if (!wasCloaked || !IsWindow(hwnd)) {
+            uint pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            if (!wasCloaked || !IsWindow(hwnd) || pid != _targetPid) {
                 return;
             }
             SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
@@ -337,16 +352,55 @@ public static class WinUiSnapNative {
             }
         }
 
-        public void EnsureReadyForCapture(IntPtr hwnd) {
-            PinWindow(hwnd, true, false);
-            RECT r;
-            if (GetWindowRect(hwnd, out r)) {
-                bool offScreen = (r.Right <= _vLeft) || (r.Left >= _vRight) || (r.Bottom <= _vTop) || (r.Top >= _vBottom);
-                if (offScreen) {
-                    RemoveAlphaCloak(hwnd);
+        private bool OutsideDesktop(RECT r) {
+            return r.Right <= _vLeft || r.Left >= _vRight || r.Bottom <= _vTop || r.Top >= _vBottom;
+        }
+
+        // Only consider unowned application windows seen before we add WS_EX_TOOLWINDOW.
+        // Avoid exposing hidden IME, notification, helper and child windows.
+        public IntPtr FindHiddenMainWindow() {
+            IntPtr best = IntPtr.Zero;
+            long area = 0;
+            List<IntPtr> candidates;
+            lock (_lock) {
+                candidates = new List<IntPtr>(_mainCandidates);
+            }
+            foreach (IntPtr hwnd in candidates) {
+                uint pid;
+                RECT r;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pid != _targetPid || IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) != IntPtr.Zero ||
+                    (GetWindowLongW(hwnd, GWL_STYLE) & WS_CHILD) != 0 || !GetWindowRect(hwnd, out r)) continue;
+                long size = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
+                if (size > area) {
+                    area = size;
+                    best = hwnd;
                 }
-            } else {
-                RemoveAlphaCloak(hwnd);
+            }
+            return best;
+        }
+
+        public void ShowOffScreen(IntPtr hwnd) {
+            PinWindow(hwnd, true, false);
+            uint pid;
+            RECT r;
+            GetWindowThreadProcessId(hwnd, out pid);
+            if (pid != _targetPid || IsWindowVisible(hwnd)) return;
+            if (!GetWindowRect(hwnd, out r) || !OutsideDesktop(r)) {
+                throw new InvalidOperationException("Window refused off-screen placement. It will not be shown.");
+            }
+            // Never force a hidden window on if our opacity protection was lost.
+            bool managed;
+            lock (_lock) { managed = _cloakedHwnds.Contains(hwnd); }
+            uint color, flags;
+            byte alpha;
+            if (managed && (!GetLayeredWindowAttributes(hwnd, out color, out alpha, out flags) ||
+                    (flags & LWA_ALPHA) == 0 || alpha != 0)) {
+                throw new InvalidOperationException("Window lost its opacity guard. It will not be shown.");
+            }
+            if (!SetWindowPos(hwnd, HWND_BOTTOM, _offX, _offY, 0, 0,
+                    SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW)) {
+                throw new InvalidOperationException("Failed to show window off-screen.");
             }
         }
 
@@ -378,14 +432,11 @@ public static class WinUiSnapNative {
             bool vis = IsWindowVisible(hwnd);
             int w = r.Right - r.Left;
             int h = r.Bottom - r.Top;
-            if (!force && !vis && (w <= 32 || h <= 32)) {
-                return;
-            }
-            if (force && !vis && (w <= 32 || h <= 32)) {
+            if (!vis && (w <= 32 || h <= 32)) {
                 return;
             }
 
-            bool offScreen = (r.Right <= _vLeft) || (r.Left >= _vRight) || (r.Bottom <= _vTop) || (r.Top >= _vBottom);
+            bool offScreen = OutsideDesktop(r);
 
             // Guard against CPU spin if an app clamps WM_WINDOWPOSCHANGING back on-screen.
             if (!force && offScreen) {
@@ -435,10 +486,12 @@ public static class WinUiSnapNative {
                 DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref disableTransitions, 4);
                 int exStyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
                 int newStyle = exStyle;
-                if (_applyStyles) {
+                if (_closeAfterCapture) {
                     newStyle |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
                 }
-                bool needCloak = !offScreen && ((exStyle & WS_EX_LAYERED) == 0);
+                // PrintWindow can read ordinary windows at Alpha=0. Keep the cloak across
+                // layout, capture and shutdown, including later attempts to center the window.
+                bool needCloak = (exStyle & WS_EX_LAYERED) == 0;
                 if (needCloak) {
                     newStyle |= WS_EX_LAYERED;
                 }
@@ -450,11 +503,17 @@ public static class WinUiSnapNative {
                                 _cloakedHwnds.Add(hwnd);
                             }
                         } else {
-                            int fallback = _applyStyles ? (exStyle | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) : exStyle;
+                            int fallback = _closeAfterCapture ? (exStyle | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) : exStyle;
                             SetWindowLongW(hwnd, GWL_EXSTYLE, fallback);
                         }
                     }
                     SetWindowPos(hwnd, HWND_BOTTOM, _offX, _offY, 0, 0, moveFlags | SWP_FRAMECHANGED);
+                }
+                if (!vis && (exStyle & WS_EX_TOOLWINDOW) == 0 && GetWindow(hwnd, GW_OWNER) == IntPtr.Zero) {
+                    lock (_lock) {
+                        // A pre-layered window owns its alpha. Other windows must be cloaked first.
+                        if (!needCloak || _cloakedHwnds.Contains(hwnd)) _mainCandidates.Add(hwnd);
+                    }
                 }
             } else if (!offScreen) {
                 ApplyAlphaCloak(hwnd);
@@ -532,7 +591,9 @@ public static class WinUiSnapNative {
                 IntPtr h4 = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _callback, _targetPid, 0, flags);
                 if (h4 != IntPtr.Zero) hooks.Add(h4);
 
+                _hooksInstalled = hooks.Count == 4;
                 _ready.Set();
+                if (!_hooksInstalled) return;
 
                 MSG msg;
                 while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) {
@@ -555,14 +616,13 @@ public static class WinUiSnapNative {
                 PostThreadMessageW(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
             }
             if (_thread != null && _thread.IsAlive) {
-                _thread.Join(2000);
+                if (!_thread.Join(2000)) return;
             }
-            List<IntPtr> remaining;
-            lock (_lock) {
-                remaining = new List<IntPtr>(_cloakedHwnds);
-            }
-            for (int i = 0; i < remaining.Count; i++) {
-                RemoveAlphaCloak(remaining[i]);
+            // Only -KeepOpen needs to restore the surviving window's opacity.
+            if (!_closeAfterCapture) {
+                foreach (IntPtr hwnd in new List<IntPtr>(_cloakedHwnds)) {
+                    RemoveAlphaCloak(hwnd);
+                }
             }
             _ready.Dispose();
             _windowShown.Dispose();
@@ -576,7 +636,8 @@ public static class WinUiSnapNative {
             si.dwFlags = STARTF_USEPOSITION | STARTF_USESHOWWINDOW;
             si.dwX = offX;
             si.dwY = offY;
-            si.wShowWindow = SW_SHOWNOACTIVATE;
+            // Request a hidden first ShowWindow even if the app supplies its own centered coordinates.
+            si.wShowWindow = SW_HIDE;
         }
         uint creationFlags = suspended ? CREATE_SUSPENDED : 0;
         PROCESS_INFORMATION pi;
@@ -599,19 +660,9 @@ public static class WinUiSnapNative {
         return pi;
     }
 
-    public static void ResumeAndClose(PROCESS_INFORMATION pi) {
-        try {
-            if (pi.hThread != IntPtr.Zero) {
-                ResumeThread(pi.hThread);
-            }
-        } finally {
-            if (pi.hThread != IntPtr.Zero) {
-                CloseHandle(pi.hThread);
-            }
-            if (pi.hProcess != IntPtr.Zero) {
-                CloseHandle(pi.hProcess);
-            }
-        }
+    public static void CloseProcessHandles(PROCESS_INFORMATION pi) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
     }
 
     public static IntPtr FindLargestVisibleWindow(uint targetPid, out int width, out int height) {
@@ -726,9 +777,16 @@ try {
                     $targetPid, $offX, $offY, $vLeft, $vTop, $vRight, $vBottom, $prevFg, (-not $KeepOpen)
                 )
                 $guard.Start()
+                if ([WinUiSnapNative]::ResumeThread($pi.hThread) -eq [uint32]::MaxValue) {
+                    throw 'Could not resume the guarded process.'
+                }
             }
+        } catch {
+            # Never resume a suspended app if the hooks could not be installed.
+            if ($offScreenMode) { [void][WinUiSnapNative]::TerminateProcess($pi.hProcess, 1) }
+            throw
         } finally {
-            [WinUiSnapNative]::ResumeAndClose($pi)
+            [WinUiSnapNative]::CloseProcessHandles($pi)
         }
     } else {
         $proc = [System.Diagnostics.Process]::GetProcessById($ProcessId)
@@ -739,6 +797,7 @@ try {
     $w = 0
     $h = 0
 
+    $candidate = [IntPtr]::Zero
     while ([DateTime]::UtcNow -lt $deadline) {
         if ($proc.HasExited) {
             throw "Process exited before showing a visible window (exit code $($proc.ExitCode))."
@@ -748,6 +807,16 @@ try {
             break
         }
         if ($null -ne $guard) {
+            # Allow the first ShowWindow(SW_HIDE) and startup layout to settle before
+            # explicitly showing a stable, unowned main window without activation.
+            $hidden = $guard.FindHiddenMainWindow()
+            if ($hidden -ne $candidate) {
+                $candidate = $hidden
+                $settle = [DateTime]::UtcNow.AddMilliseconds(100)
+            } elseif ($candidate -ne [IntPtr]::Zero -and [DateTime]::UtcNow -ge $settle) {
+                $guard.ShowOffScreen($candidate)
+                $candidate = [IntPtr]::Zero
+            }
             [void]$guard.WaitForVisibleSignal(25)
         } else {
             Start-Sleep -Milliseconds 20
@@ -789,7 +858,7 @@ try {
     }
 
     if ($offScreenMode -and $null -ne $guard) {
-        $guard.EnsureReadyForCapture($hwnd)
+        $guard.PinWindow($hwnd, $true)
     }
 
     $bmp = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -821,24 +890,27 @@ try {
 
     $modeTag = if ($ProcessId -gt 0) { 'existing' } elseif ($offScreenMode) { 'offscreen' } else { 'onscreen' }
     if ($looksBlank -and $offScreenMode) {
-        Write-Warning "Captured image appears uniform/blank in offscreen mode; some frameworks pause rendering off-screen. Retry with -OnScreen if needed."
+        Write-Warning "Captured image appears uniform/blank in offscreen mode; some frameworks pause rendering off-screen. Check the image and startup arguments. -OnScreen can interrupt the desktop."
     }
     Write-Output "OK $outFull ${w}x${h} mode=$modeTag blank=$looksBlank"
 } finally {
-    if ($null -ne $guard) {
-        $guard.Dispose()
-    }
-    if ($fgLocked) {
-        [void][WinUiSnapNative]::LockSetForegroundWindow([WinUiSnapNative]::LSFW_UNLOCK)
-    }
-    if ($spawned -and -not $KeepOpen -and $null -ne $proc -and -not $proc.HasExited) {
-        try {
-            [void]$proc.CloseMainWindow()
-            [void]$proc.WaitForExit(1000)
-        } catch {
+    try {
+        # Keep the event hooks and opacity guard active through close animations.
+        if ($spawned -and -not $KeepOpen -and $null -ne $proc -and -not $proc.HasExited) {
+            try {
+                [void]$proc.CloseMainWindow()
+                [void]$proc.WaitForExit(1000)
+            } catch {}
+            if (-not $proc.HasExited) {
+                $proc.Kill()
+                [void]$proc.WaitForExit(1000)
+            }
         }
-        if (-not $proc.HasExited) {
-            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    } finally {
+        if ($null -ne $guard) { $guard.Dispose() }
+        if ($fgLocked) {
+            [void][WinUiSnapNative]::LockSetForegroundWindow([WinUiSnapNative]::LSFW_UNLOCK)
         }
+        if ($null -ne $proc) { $proc.Dispose() }
     }
 }

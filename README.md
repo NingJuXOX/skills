@@ -56,8 +56,8 @@
 
 开发 Windows 桌面应用（Rust/Direct2D、WPF、WinUI、Qt、Electron、WinForms 等）时，让 AI 在不打扰用户当前桌面的前提下自动完成「启动 → 离屏截屏 → 读图视觉验收」闭环。**仅支持 Windows**（Linux 建议改用 `Xvfb` 虚拟帧缓冲方案，macOS 建议改用 `screencapture -l <windowID>` 且需授予「屏幕录制」权限）。
 
-- **离屏无打扰**：默认以 `CREATE_SUSPENDED` 挂起启动，先装好目标 PID 专属 `SetWinEventHook`（`CREATE` / `SHOW` / `LOCATIONCHANGE` / `FOREGROUND`）再恢复主线程；优先用 `SWP_ASYNCWINDOWPOS` 零阻塞推回屏外，配合禁用打开动画（`DWMWA_TRANSITIONS_FORCEDISABLED`）、临时 `WS_EX_LAYERED` + `LWA_ALPHA=0` 遮罩（确认离屏后恢复）、前台焦点锁与 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` 防止居中闪现或抢焦点。
-- **高 DPI + 硬件加速兼容**：`PER_MONITOR_AWARE_V2` 物理像素捕获 + `PrintWindow(PW_RENDERFULLCONTENT)`，支持 Direct2D / DWM 合成帧且内置空白帧自检（极端情况支持 `-OnScreen` 回退）。
+- **离屏截屏**：默认请求首次显示时隐藏窗口，确认目标进程的事件钩子就绪后再继续启动。脚本先将隐藏的主窗口移到屏外，再无激活显示。普通窗口从布局到关闭保持全透明，减少程序重新居中时的闪窗。单实例程序已有可见窗口时，优先用 `-ProcessId`。
+- **高 DPI 与硬件加速**：使用 `PER_MONITOR_AWARE_V2` 和 `PrintWindow(PW_RENDERFULLCONTENT)` 截取物理像素。截屏后需读图检查内容区，脚本不会自动回退到会在桌面显示窗口的 `-OnScreen`。
 - **零依赖 & 进程安全**：纯 PowerShell 5.1 / 7+ 单文件脚本，支持 `-Exe` 启动截屏（仅关闭本次启动的进程）或 `-ProcessId` 截取已有窗口。
 
 详细用法见 [`skills/win-ui-snap/SKILL.md`](skills/win-ui-snap/SKILL.md)。
