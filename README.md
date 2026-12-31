@@ -1,12 +1,12 @@
 # Personal AI Agent Skills（个人技能仓库）
 
-个人维护的 AI Agent Skills 合集，按 **工具 / 设计 / 自动化任务** 分类索引；物理目录统一保持标准的 `skills/<skill-name>/SKILL.md` 扁平结构，方便各类 Agent 与安装器直接发现。
+个人维护的 AI Agent Skills 合集，按 **工具 / 设计 / 自动化任务** 分类索引；技能目录统一保持标准的 `skills/<skill-name>/SKILL.md` 扁平结构，方便各类 Agent 与安装器直接发现。
 
 ## 分类总览
 
 | 分类 | Skill | 简介 | 文件地址 |
 |---|---|---|---|
-| **工具** | [win-ui-pilot](#win-ui-pilot) | Windows 后台点击、滚动、操作前后对比与动画采样（自备引擎） | [skills/win-ui-pilot/](skills/win-ui-pilot/) |
+| **工具** | [win-ui-pilot](#win-ui-pilot) | Windows 后台交互与视觉回归（内含 x64 引擎） | [skills/win-ui-pilot/](skills/win-ui-pilot/) |
 |  | [win-ui-snap](#win-ui-snap) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | [skills/win-ui-snap/](skills/win-ui-snap/) |
 | **设计** | [design-craft](#design-craft) | UI 设计三阶段流水线（选型 → 定向 → 精修） | [skills/design-craft/](skills/design-craft/) |
 | **自动化任务** | [bilibili-video](#bilibili-video) | B站视频总结（抓字幕、弹幕并抽帧，按时间线总结） | [skills/bilibili-video/](skills/bilibili-video/) |
@@ -17,8 +17,10 @@
 
 ```text
 .
+├── WinUIPilot/                 # Rust 引擎源码、依赖锁文件与测试
 └── skills/
-    ├── win-ui-pilot/            # [工具] WinUIPilot 操控脚本
+    ├── win-ui-pilot/            # [工具] WinUIPilot 操控脚本与成品
+    │   ├── bin/                 # win-ui-pilot.exe、校验值和许可
     │   ├── SKILL.md
     │   └── scripts/
     │       └── ui-pilot.ps1
@@ -59,9 +61,9 @@
 
 用同一个测试窗口复现“展开面板后布局错位”这类问题。先查控件树，按控件 ID 或客户区坐标点击，再对比操作前后的截图。给点击、滚动或按键附加连续采样，可以定位动画停顿的时间段。
 
-**仅提供 PowerShell 控制脚本。** 需要 Windows、PowerShell 7.5+ 和本机的 `win-ui-pilot.exe`，引擎需支持 `session` 与 `diff`。用 `-Engine` 指定引擎路径，或设置 `WIN_UI_PILOT_BIN`。`-Preview` 可在没有引擎时预览动作。只想截一张图可用下方独立的 `win-ui-snap`。
+**[下载完整 Skill（Windows x64）](https://github.com/NingJuXOX/skills/releases/download/win-ui-pilot-v0.1.0/win-ui-pilot-skill-win-x64.zip)**。解压后保留整个 `win-ui-pilot` 文件夹，在 PowerShell 7.5+ 中使用。默认校验并调用自带的 EXE，无需安装 Rust，可离线运行。只需要单张截图时也可使用下方的 `win-ui-snap`。
 
-[操控脚本](skills/win-ui-pilot/scripts/ui-pilot.ps1) · [用法和示例](skills/win-ui-pilot/SKILL.md)
+[用法和示例](skills/win-ui-pilot/SKILL.md) · [Rust 源码和构建说明](WinUIPilot/) · [发布文件](https://github.com/NingJuXOX/skills/releases/tag/win-ui-pilot-v0.1.0)
 
 <a id="win-ui-snap"></a>
 

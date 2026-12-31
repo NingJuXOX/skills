@@ -1,0 +1,18 @@
+[package]
+name = "win-ui-pilot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "win-ui-pilot"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+win-ui-pilot-protocol.workspace = true
+win-ui-pilot-vision.workspace = true
+win-ui-pilot-win32.workspace = true

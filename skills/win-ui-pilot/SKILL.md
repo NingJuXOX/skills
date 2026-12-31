@@ -5,7 +5,9 @@ description: 使用本机 WinUIPilot 引擎离屏操控 Windows 测试程序，�
 
 # WinUIPilot 后台操控
 
-需要 Windows、PowerShell 7.5+ 和支持 `session`、`diff` 的 `win-ui-pilot.exe`。这里只提供控制脚本。通过 `-Engine` 或 `WIN_UI_PILOT_BIN` 指定已核实的引擎绝对路径。缺少引擎时可用 `-Preview` 检查步骤，不能据此声称已完成操作。脚本不会下载程序或更改系统设置。
+需要 Windows x64、PowerShell 7.5+。保留 [完整 Skill](https://github.com/NingJuXOX/skills/releases/download/win-ui-pilot-v0.1.0/win-ui-pilot-skill-win-x64.zip) 的目录结构。默认使用 [随附引擎](bin/win-ui-pilot.exe)，启动前按脚本内固定的 SHA-256 核验，运行时无需联网或安装 Rust。若缺失或校验失败，从同一版本重新获取完整目录。
+
+优先级从高到低为 `-Engine`、`WIN_UI_PILOT_BIN`、随附引擎。前两种方式仅用于已核实的自定义构建，使用绝对路径，需自行验证来源。`-Preview` 不启动引擎。参见 [引擎源码与构建说明](https://github.com/NingJuXOX/skills/tree/win-ui-pilot-v0.1.0/WinUIPilot)。
 
 ## 先识别窗口
 

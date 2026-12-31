@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/protocol",
+    "crates/vision",
+    "crates/win32",
+    "crates/cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+win-ui-pilot-protocol = { path = "crates/protocol" }
+win-ui-pilot-vision = { path = "crates/vision" }
+win-ui-pilot-win32 = { path = "crates/win32" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

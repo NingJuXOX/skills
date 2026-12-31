@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
     Run a reviewed sequence against a fresh WinUIPilot test process, or compare two PNGs.
-    Requires the local win-ui-pilot.exe session/diff API. No downloads or global input.
+    Uses the verified bundled x64 engine unless -Engine or WIN_UI_PILOT_BIN selects a custom build.
 #>
 [CmdletBinding(DefaultParameterSetName='Control', PositionalBinding=$false)]
 param(
@@ -110,8 +110,17 @@ if ($Preview) {
     return
 }
 if (!$IsWindows) { throw 'WinUIPilot requires Windows.' }
-if (!$Engine -or ![IO.Path]::IsPathFullyQualified($Engine)) {
-    throw 'Specify a trusted absolute path to win-ui-pilot.exe via -Engine or WIN_UI_PILOT_BIN. Engine not bundled.'
+if (!$Engine) {
+    $Engine = Join-Path (Split-Path -Parent $PSScriptRoot) 'bin\win-ui-pilot.exe'
+    $expected = '1CE674B6EBDFD9DA94ED20803405B3D211B3FC1444149E67C3A2F7C8EE485BBD'
+    if (![IO.File]::Exists($Engine)) {
+        throw 'Missing bin\win-ui-pilot.exe. Install the complete win-ui-pilot skill or set -Engine to a trusted build.'
+    }
+    if ((Get-FileHash -LiteralPath $Engine -Algorithm SHA256).Hash -ne $expected) {
+        throw 'Bundled WinUIPilot SHA-256 mismatch. Reinstall the complete skill from the same release.'
+    }
+} elseif (![IO.Path]::IsPathFullyQualified($Engine)) {
+    throw 'Specify a trusted absolute path to win-ui-pilot.exe via -Engine or WIN_UI_PILOT_BIN.'
 }
 $binary = Resolve-PilotFile $Engine '.exe'
 if ([IO.Path]::GetFileName($binary) -ne 'win-ui-pilot.exe') { throw 'Expected win-ui-pilot.exe.' }
