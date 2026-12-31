@@ -6,7 +6,8 @@
 
 | 分类 | Skill | 简介 | 文件地址 |
 |---|---|---|---|
-| **工具** | [win-ui-snap](#win-ui-snap) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | [skills/win-ui-snap/](skills/win-ui-snap/) |
+| **工具** | [win-ui-pilot](#win-ui-pilot) | Windows 后台点击、滚动、操作前后对比与动画采样（自备引擎） | [skills/win-ui-pilot/](skills/win-ui-pilot/) |
+|  | [win-ui-snap](#win-ui-snap) | Windows 桌面程序无打扰离屏截屏与 UI 视觉自检 | [skills/win-ui-snap/](skills/win-ui-snap/) |
 | **设计** | [design-craft](#design-craft) | UI 设计三阶段流水线（选型 → 定向 → 精修） | [skills/design-craft/](skills/design-craft/) |
 | **自动化任务** | [bilibili-video](#bilibili-video) | B站视频总结（抓字幕、弹幕并抽帧，按时间线总结） | [skills/bilibili-video/](skills/bilibili-video/) |
 |  | [steam-price-watcher](#steam-price-watcher) | Steam 国区盯价与特惠筛选（纯标准库、零依赖） | [skills/steam-price-watcher/](skills/steam-price-watcher/) |
@@ -17,6 +18,10 @@
 ```text
 .
 └── skills/
+    ├── win-ui-pilot/            # [工具] WinUIPilot 操控脚本
+    │   ├── SKILL.md
+    │   └── scripts/
+    │       └── ui-pilot.ps1
     ├── win-ui-snap/             # [工具] Windows 桌面程序无打扰离屏截屏与 UI 视觉自检
     │   ├── SKILL.md
     │   └── scripts/
@@ -47,6 +52,16 @@
 ---
 
 ## 工具
+
+<a id="win-ui-pilot"></a>
+
+### `win-ui-pilot` — Windows 后台操控脚本
+
+用同一个测试窗口复现“展开面板后布局错位”这类问题。先查控件树，按控件 ID 或客户区坐标点击，再对比操作前后的截图。给点击、滚动或按键附加连续采样，可以定位动画停顿的时间段。
+
+**仅提供 PowerShell 控制脚本。** 需要 Windows、PowerShell 7.5+ 和本机的 `win-ui-pilot.exe`，引擎需支持 `session` 与 `diff`。用 `-Engine` 指定引擎路径，或设置 `WIN_UI_PILOT_BIN`。`-Preview` 可在没有引擎时预览动作。只想截一张图可用下方独立的 `win-ui-snap`。
+
+[操控脚本](skills/win-ui-pilot/scripts/ui-pilot.ps1) · [用法和示例](skills/win-ui-pilot/SKILL.md)
 
 <a id="win-ui-snap"></a>
 
