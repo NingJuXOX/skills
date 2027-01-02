@@ -48,7 +48,7 @@ python3 ui-ux-pro-max/scripts/search.py "<关键词>" --domain style|color|typog
 ## 阶段 3：精修（de-ai-ui）
 
 输入：已建页面或阶段 2 的方向。
-执行：读 `de-ai-ui/SKILL.md` 全文，四步：8px 栅格定秩序 → 中性底色+单主色视觉降噪 → 线性图标/图表精修 → 文案提纯+等宽数字。
+执行：读 `de-ai-ui/SKILL.md` 全文，四步：8px 栅格定秩序 → 中性底色+单主色视觉降噪 → 线性图标/图表精修 → 文案提纯+等宽数字。做面板/数据页时另读 `de-ai-ui/references/layout-and-density.md`（密度分档、后台布局三选一、亲密性倍数）。涉及转场动画时读 `de-ai-ui/references/motion-transitions.md`（共享元素、模态景深、数字滚动的因果编排），动画参数查 ui-ux-pro-max 的 motion.csv。
 输出：改完的页面 + 自检（桌面大屏限宽居中、手机无溢出、深浅色都看）。
 数值规则由仓库 `tools/check_skills.py` 机械检查，不靠文字提醒。
 
@@ -59,3 +59,5 @@ python3 ui-ux-pro-max/scripts/search.py "<关键词>" --domain style|color|typog
 - ui-ux-pro-max：[nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)，MIT
 - frontend-design：[anthropics/skills](https://github.com/anthropics/skills)，Apache-2.0
 - de-ai-ui：[tinydesign-wq/chris-skills](https://github.com/tinydesign-wq/chris-skills)，MIT
+- layout-and-density.md（de-ai-ui/references/ 内）：合并 [tinydesign-wq/typography-spacing-skill](https://github.com/tinydesign-wq/typography-spacing-skill)（MIT）与 [tinydesign-wq/dashboard-layout-skill](https://github.com/tinydesign-wq/dashboard-layout-skill)（无许可证，只吸收通用方法、自己的话重写）中本技能原本没有的内容，重复部分已删
+- motion-transitions.md（de-ai-ui/references/ 内）：吴哲轩chris 两个 B站视频（BV1aWSFzhEeo、BV1PZCxzrEW4）的转场招式，自己的话重写，与 motion.csv 去重
